@@ -21,7 +21,6 @@ For detailed tutorials, parameter explanations, examples, and complete workflows
 ## Highlights
 
 - **Multiple input sources**: Raw mzML + FASTA, MaxQuant, DIA-NN, Spectronaut, FragPipe, Proteome Discoverer, Skyline, Mascot, OpenMS, and custom matrices.
-- **Optional RAW conversion**: [unified RAW → mzML interface](docs/raw-conversion.md) with native ProteoWizard or a massconverter/Docker adapter, background tasks and Sage handoff.
 - **Database search**: integrated Sage workflow and FragPipe headless backend.
 - **Pre-processing**: filtering, transformation, imputation, normalization, missing-value visualization, dimensionality reduction, and QC.
 - **Differential protein analysis**: Recommended DEP plus limma, DEqMS, proDA, and MSstats workflows.

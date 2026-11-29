@@ -96,14 +96,10 @@ Imports:
     httr,
     rvest
 Remotes:
-    tidymass/massconverter,
     anhuikylin/ProtVisDatabase,
     junjunlab/GseaVis,
     hadley/pryr
 Suggests:
-    massconverter,
-    processx,
-    XML,
     golem,
     fgsea,
     enrichplot,

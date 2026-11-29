@@ -30,8 +30,7 @@
   }
   names(sample_info) <- trimws(names(sample_info))
   find_col <- function(patterns) {
-    hit <- match(tolower(patterns), tolower(names(sample_info)))
-    hit <- hit[!is.na(hit)]
+    hit <- which(tolower(names(sample_info)) %in% tolower(patterns))
     if (length(hit)) names(sample_info)[hit[[1L]]] else NULL
   }
   sample_col <- find_col(c("sample_id", "sample", "sample.name"))
@@ -163,7 +162,6 @@ project_init_ui <- function(id) {
             class = "btn btn-outline-primary w-100"
           ),
           shiny::uiOutput(ns("raw_check_sidebar")),
-          raw_conversion_ui(ns("raw_conversion")),
           shiny::downloadButton(
             ns("download_raw_template"), "Download PXD065315 sample template",
             class = "btn btn-outline-secondary w-100"
@@ -246,7 +244,6 @@ project_init_ui <- function(id) {
 project_init_server <- function(id, shared_state) {
   shiny::moduleServer(id, function(input, output, session) {
     ns <- session$ns
-    raw_conversion_server("raw_conversion", shared_state)
     init_status <- shiny::reactiveVal(NULL)
 
     output$project_init_status <- shiny::renderUI({
@@ -784,7 +781,6 @@ project_init_server <- function(id, shared_state) {
             is.data.frame(shared_state$raw_manifest)) {
           dataset$metadata$raw_directory <- shared_state$raw_directory
           dataset$metadata$raw_manifest <- shared_state$raw_manifest
-          dataset$metadata$raw_conversion <- shared_state$raw_conversion
           dataset <- .protvis_append_process(
             dataset, "raw_file_registration", status = "success",
             parameters = list(directory = shared_state$raw_directory),
