@@ -124,3 +124,29 @@ test_that("repeated fragment rows require explicit opt-in and conflicting quanti
   raw$value[2] <- 11
   expect_error(mapped(raw,TRUE), "Repeated")
 })
+
+test_that("offline demo selection preserves source files and resets stale previews", {
+  catalog <- .pv_demo_catalog()
+  expect_equal(sum(catalog$mapped), 10)
+  expect_equal(length(unique(catalog$file[catalog$mapped])), 7)
+  for (i in seq_len(nrow(catalog))) {
+    row <- catalog[i, ]
+    d <- .pv_load_demo(row)
+    expect_true(validate_protvis_dataset(d))
+    expect_equal(d$metadata$import_report$reference, row$reference)
+  }
+  shared <- shiny::reactiveValues(workdir = tempfile())
+  shiny::testServer(.pv_import_server, args = list(state = shared), {
+    session$setInputs(mode = "demo", source = "Spectronaut", demo_level = "Peptide",
+                      demo_file = "spectronaut_input.csv", level = "Native / wide protein matrix")
+    session$setInputs(demo_load = 1)
+    expect_equal(preview()$metadata$retained_rows, 102)
+    expect_equal(unname(tools::md5sum(output$demo_download)), choice()$md5)
+    session$setInputs(demo_level = "Precursor")
+    expect_null(preview())
+    session$setInputs(demo_load = 2)
+    expect_equal(preview()$metadata$retained_rows, 108)
+    session$setInputs(commit = 1)
+    expect_equal(state$dataset$metadata$data_level, "Precursor")
+  })
+})

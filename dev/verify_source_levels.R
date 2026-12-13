@@ -1,9 +1,11 @@
 # From the repository root run Rscript dev/verify_source_levels.R /path/to/MSstatsConvert
 library(shiny)
 for (file in list.files("R", pattern = "[.]R$", full.names = TRUE)) source(file)
-root <- file.path(commandArgs(TRUE)[1], "inst/tinytest/raw_data")
+args <- commandArgs(TRUE)
+root <- if (length(args)) file.path(args[1], "inst/tinytest/raw_data")
 check <- function(source, file, level, protein, sample, feature, intensity, repeated = FALSE) {
-  x <- protvis_read_table(file.path(root, file))
+  path <- if (is.null(root)) .protvis_data_file("examples/evidence", basename(file)) else file.path(root, file)
+  x <- protvis_read_table(path)
   d <- .pv_evidence(x, level, protein, feature, sample, intensity,
                     source = source, collapse_equal = repeated)
   validate_protvis_dataset(d)

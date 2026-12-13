@@ -118,13 +118,21 @@
 .pv_import_ui <- function(id) {
   ns <- shiny::NS(id)
   bslib::layout_sidebar(sidebar = bslib::sidebar(width = 345,
-    shiny::selectInput(ns("source"), "Source", protvis_supported_sources()$source),
-    shiny::selectInput(ns("level"), "Table layout", c("Native / wide protein matrix",
+    shiny::selectInput(ns("source"), "Data source", protvis_supported_sources()$source),
+    shiny::radioButtons(ns("mode"), NULL, c("Built-in examples" = "demo", "Upload" = "upload"), inline = TRUE),
+    shiny::conditionalPanel("input.mode == 'demo'", ns = ns,
+      shiny::selectInput(ns("demo_level"), "Data level", NULL),
+      shiny::selectInput(ns("demo_file"), "Example file", NULL),
+      shiny::actionButton(ns("demo_load"), "Load demo data", class = "btn-primary"),
+      shiny::downloadButton(ns("demo_download"), "Download example"),
+      shiny::uiOutput(ns("provenance"))),
+    shiny::conditionalPanel("input.mode == 'upload'", ns = ns,
+    shiny::selectInput(ns("level"), "Data level", c("Native / wide protein matrix",
       "PSM", "Precursor", "Peptide", "Protein group")),
     shiny::fileInput(ns("file"), "Quantitative table"),
     shiny::fileInput(ns("samples"), "Optional sample sheet (sample_id, group, accession, tissue, stage, …)"),
     shiny::uiOutput(ns("columns")),
-    shiny::actionButton(ns("validate"), "Validate and preview"),
+    shiny::actionButton(ns("validate"), "Validate and preview")),
     shiny::actionButton(ns("commit"), "Start new project with preview", class = "btn-primary")),
     shiny::h4("Import and harmonize"),
     shiny::p("Use Search for mzML + FASTA. Convert instrument files externally. Native mode uses the source adapter. Other levels require long tables with one unique feature per sample and linear intensities."),
@@ -147,10 +155,42 @@
         shiny::numericInput(session$ns("cutoff"), "Maximum q-value", .01, 0, 1),
         shiny::selectInput(session$ns("method"), "Protein aggregation", c("sum", "mean")))
     })
-    settings <- shiny::reactive(list(input$file, input$samples, input$source, input$level,
+    catalog <- .pv_demo_catalog()
+    demos <- shiny::reactive(catalog[catalog$source == shiny::req(input$source), , drop = FALSE])
+    shiny::observeEvent(input$source, {
+      levels <- unique(demos()$level)
+      shiny::updateSelectInput(session, "demo_level", choices = levels, selected = levels[1])
+      if (!length(levels)) shiny::updateRadioButtons(session, "mode", selected = "upload")
+    })
+    shiny::observeEvent(list(input$source, input$demo_level), {
+      files <- demos()$file[demos()$level %in% input$demo_level]
+      shiny::updateSelectInput(session, "demo_file", choices = files, selected = files[1])
+    })
+    choice <- shiny::reactive({
+      x <- demos()
+      row <- x[x$level %in% input$demo_level & x$file %in% input$demo_file, , drop = FALSE]
+      shiny::req(nrow(row) == 1L)
+      row
+    })
+    output$provenance <- shiny::renderUI({
+      if (!nrow(demos())) return(shiny::p("Upload your own matrix for this source."))
+      row <- choice()
+      shiny::tagList(shiny::h5("Data provenance"), shiny::p(row$citation),
+        shiny::a("Original source", href = row$reference, target = "_blank", rel = "noopener"),
+        if (row$mapped) shiny::p("Feature ID: ", row$feature, ". Quantity: ", row$intensity,
+          if (row$collapse) ". Identical repeated quantities counted once." else "."))
+    })
+    output$demo_download <- shiny::downloadHandler(function() choice()$file, function(file) {
+      if (!file.copy(.pv_demo_path(choice()), file, overwrite = TRUE)) stop("Cannot copy example.")
+    })
+    settings <- shiny::reactive(list(input$mode, input$demo_level, input$demo_file, input$file, input$samples, input$source, input$level,
       input$protein, input$feature, input$sample, input$intensity, input$q_column, input$cutoff, input$method, input$collapse))
     preview <- shiny::reactiveVal()
     shiny::observeEvent(settings(), preview(NULL), priority = 10)
+    shiny::observeEvent(input$demo_load, .pv_try({
+      preview(NULL)
+      preview(.pv_load_demo(choice()))
+    }))
     shiny::observeEvent(input$validate, .pv_try({
       shiny::req(input$file)
       sheet <- .pv_read(input$samples)
