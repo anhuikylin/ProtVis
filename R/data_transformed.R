@@ -413,6 +413,7 @@ data_transformed_server <- function(id, shared_state) {
           protvis_auto_export_dataset(dataset, directory = directory),
           error = function(e) dataset
         )
+        dataset <- .pv_snapshot(dataset, directory, "transformation")
         .protvis_ui_sync_state(dataset, shared_state)
         .protvis_save_stage_dataset(
           dataset,

@@ -1,0 +1,101 @@
+test_that("4C counts distinct proteins and supports sample summaries", {
+  x <- matrix(c(1, NA, 3, 0, 2, 5, 4, 0, NA), nrow = 3,
+              dimnames = list(letters[1:3], c("s1","s2","s3")))
+  info <- data.frame(sample_id = c("s2","s1","s3"), group = c("A","A","B"))
+  expect_equal(protvis_group_counts(x, info)$proteins, c(3, 1))
+  expect_equal(protvis_group_counts(x, info, statistic = "maximum")$proteins, c(2, 1))
+  expect_equal(protvis_group_counts(x, info, zero_missing = FALSE)$proteins, c(3, 2))
+  expect_error(protvis_group_counts(x, info, minimum = 2), "group size")
+  expect_equal(protvis_group_counts(x[,1:2], info[1:2,], minimum = 2)$proteins, 1)
+  expect_error(protvis_group_counts(x, info[1:2, ]), "aligned")
+})
+
+test_that("4D back-transforms before averaging and uses deterministic ties", {
+  x <- matrix(c(8, 4, 4, 2, 2, NA), nrow = 3, dimnames = list(c("Z","A","B"),c("s","t")))
+  info <- data.frame(sample_id = c("s","t"), group = "A")
+  a <- protvis_cumulative_abundance(x, info)
+  expect_equal(a, protvis_cumulative_abundance(log2(x), info, scale = "log2"))
+  expect_equal(a$abundance, c(5, 4, 3))
+  expect_equal(a$cumulative, c(5,9,12)/12)
+  b <- protvis_cumulative_abundance(x[,1,drop=FALSE], info[1,,drop=FALSE])
+  expect_identical(b$protein_id, c("Z","A","B"))
+  expect_error(protvis_cumulative_abundance(-x, info), "linear")
+  expect_error(protvis_cumulative_abundance(x*0, info), "positive")
+})
+
+test_that("mapped evidence preserves original rows, NA and q decisions", {
+  data <- data.frame(p = c("a","a","b","b","a"), f = letters[1:5],
+    s = c("a1","a1","a1","a2","a2"), val = c(1,2,NA,4,9), q = c(.001,.002,.003,.004,.07))
+  for (level in c("PSM","Precursor","Peptide")) {
+    d <- .pv_evidence(data, level, "p","f","s","val",q_column = "q")
+    expect_identical(protvis_assay(d,tolower(level)), data)
+    expect_equal(d$expression_data$a1, c(3,NA))
+    expect_equal(d$expression_data$a2, c(NA,4))
+  }
+  expect_error(.pv_evidence(rbind(data,data), "PSM","p","f","s","val"), "Repeated")
+  expect_error(.pv_evidence(data, "PSM","p","f","s","val",
+    sample_info = data.frame(sample_id = "other")), "match")
+})
+
+test_that("mzTab keeps the first record and respects section boundaries", {
+  f <- tempfile()
+  writeLines(c("PRH\taccession\tabundance_assay[1]", "PRT\tP1\t12",
+               "PEH\tsequence\taccession", "PEP\tAA\tP1"), f)
+  expect_equal(.protvis_mztab_table(f)$accession, "P1")
+  writeLines("PRT\tP1\t12", f)
+  expect_error(.protvis_mztab_table(f), "PRH")
+})
+
+test_that("omics IDs are aligned by key and product candidates retain reactions", {
+  a <- data.frame(id = c("P1","P2","P3"), fc = 1:3)
+  b <- data.frame(id = c("G2","G1"), fc = c(2,1))
+  m <- data.frame(protein_id = c("P1","P2"), omics_id = c("G1","G2"))
+  z <- .pv_align(a,b,"id","id",m)
+  expect_equal(z$matched$omics.fc, 1:2)
+  expect_equal(z$protein_only$ID, "P3")
+  expect_error(.pv_align(a,b,"id","id",rbind(m,m)), "Duplicate")
+  reactions <- data.frame(pathway = "T", protein_id = "P1", enzyme = "E",
+    reaction_id = 1:2, substrate = "S", product = c("X","Y"))
+  y <- .pv_pathway(reactions, a$id,"T",data.frame(product = "Y"))
+  expect_equal(nrow(y$reactions), 2)
+  expect_equal(y$products$status, c("Candidate for validation","In measurement table"))
+})
+
+test_that("revisions keep ancestors, independent results and portable history", {
+  raw <- create_protvis_dataset(data.frame(ID = letters[1:4], s1 = 1:4, s2 = 3:6))
+  folder <- tempfile()
+  plan <- protvis_stage_order()[1:4]
+  p <- list(noise_correction = list(method = "missingness_filter"), transformation = list(method = "log2"),
+            imputation = list(method = "median"), normalization = list(method = "none"))
+  active <- run_protvis_pipeline(raw, stages = plan, params = p, checkpoint_dir = folder, stop_on_error = TRUE)
+  before <- active$expression_data
+  prior <- .pv_stage_object(active, "noise_correction")
+  expect_identical(prior$expression_data, raw$expression_data)
+  revised <- .pv_revise(active, "transformation", list(method = "none"), folder, stop_on_error = TRUE)
+  expect_identical(active$expression_data, before)
+  expect_equal(revised$expression_data, raw$expression_data)
+  expect_identical(.pv_affected("differential_analysis"), c("differential_analysis","enrichment"))
+  expect_identical(.pv_affected("dimensionality_reduction"), "dimensionality_reduction")
+  expect_true(file.exists(active$checkpoint_info$latest_path))
+  moved <- .pv_relocate(.pv_portable(active), tempfile())
+  expect_equal(.pv_stage_object(moved,"transformation")$expression_data, before)
+  expect_false(identical(moved$metadata$project_key, active$metadata$project_key))
+  active$checkpoint_info$lineage$noise_correction <- active$checkpoint_info$lineage$imputation
+  expect_error(.pv_revise(active, "transformation", list(), folder), "incompatible")
+  active$checkpoint_info$lineage$noise_correction <- NULL
+  expect_error(.pv_revise(active, "transformation", list(), folder), "parent")
+})
+
+test_that("the data summary module records both source tables without replacing the matrix", {
+  d <- create_protvis_dataset(data.frame(ID = letters[1:3], S1 = 1:3, S2 = 2:4))
+  shared <- shiny::reactiveValues(dataset = d, workdir = tempfile())
+  shiny::testServer(.pv_abundance_server, args = list(state = shared, inspected = shiny::reactiveVal(NULL)), {
+    session$setInputs(source = "Active matrix", fields = "group", pool = "group",
+      minimum = 1, statistic = "minimum", zeros = TRUE, scale = "linear", agg = "mean", identified = FALSE)
+    session$setInputs(run = 1)
+    expect_equal(result()$counts$proteins, 3)
+    expect_identical(state$dataset$expression_data, d$expression_data)
+    run <- protvis_latest_result(state$dataset, "protein_abundance_summary")
+    expect_true(all(c("counts","curves","samples") %in% names(run$results$tables)))
+  })
+})

@@ -227,6 +227,8 @@ save_protvis_checkpoint <- function(dataset, directory = NULL, stage = "manual",
   cp$directory <- directory
   cp$version <- as.integer((cp$version %||% 0L) + 1L)
   cp$last_successful_stage <- stage
+  cp$latest_path <- normalizePath(path, winslash = "/", mustWork = FALSE)
+  cp$lineage[[stage]] <- cp$latest_path
   dataset$checkpoint_info <- cp
   temporary <- tempfile(pattern = ".protvis_checkpoint_", tmpdir = directory,
                         fileext = ".tmp")
@@ -244,7 +246,8 @@ save_protvis_checkpoint <- function(dataset, directory = NULL, stage = "manual",
     mtimes <- file.info(files)$mtime
     old <- files[order(mtimes, decreasing = TRUE)][seq.int(keep + 1L,
                                                              length(files))]
-    unlink(old, force = TRUE)
+    # Keep ancestors of the active branch available even after long sessions.
+    unlink(setdiff(normalizePath(old, winslash = "/"), unlist(cp$lineage)), force = TRUE)
   }
   normalizePath(path, winslash = "/", mustWork = TRUE)
 }

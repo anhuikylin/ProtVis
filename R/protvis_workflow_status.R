@@ -3,13 +3,10 @@
 #' Return dependencies for the canonical ProtVis workflow.
 #' @export
 protvis_stage_dependencies <- function() {
-  stages <- protvis_stage_order()
-  dependencies <- vector("list", length(stages))
-  names(dependencies) <- stages
-  for (i in seq_along(stages)) {
-    dependencies[[i]] <- if (i == 1L) character() else stages[[i - 1L]]
-  }
-  dependencies
+  list(noise_correction = character(), transformation = "noise_correction",
+       imputation = "transformation", normalization = "imputation",
+       dimensionality_reduction = "normalization", differential_analysis = "normalization",
+       enrichment = "differential_analysis", network = "normalization")
 }
 
 #' Invalidate a workflow node and its downstream dependants.
@@ -20,11 +17,9 @@ protvis_invalidate_downstream <- function(dataset, stage, reason = NULL,
   dataset <- as_protvis_dataset(dataset)
   validate_protvis_dataset(dataset)
   stage <- normalise_protvis_stage(stage)
-  stages <- protvis_stage_order()
-  index <- match(stage, stages)
-  start <- if (isTRUE(include_stage)) index else index + 1L
-  if (start > length(stages)) return(dataset)
-  affected <- stages[seq.int(start, length(stages))]
+  affected <- .pv_affected(stage, include_stage)
+  if (length(dataset$checkpoint_info$lineage))
+    dataset$checkpoint_info$lineage[affected] <- NULL
   invalidated <- dataset$metadata$workflow_invalidated %||% list()
   timestamp <- as.character(Sys.time())
   reason <- as.character(reason %||% paste0(stage, " changed"))

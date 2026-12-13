@@ -31,7 +31,7 @@
     loess = "cyclic_loess",
     rlr = "rlr"
   )
-  normalized_method <- aliases[[method]]
+  normalized_method <- if (method %in% names(aliases)) aliases[[method]] else NULL
   if (!base::is.null(normalized_method)) {
     input_scale <- params$input_scale %||% "auto"
     input_scale <- .protvis_norm_resolve_scale(

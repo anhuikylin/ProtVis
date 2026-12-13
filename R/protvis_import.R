@@ -210,20 +210,22 @@ protvis_builtin_datasets <- function() {
 .protvis_mztab_table <- function(path) {
   lines <- readLines(path, warn = FALSE, encoding = "UTF-8")
   if (length(lines) == 0L) stop("The mzTab file is empty.", call. = FALSE)
-  section <- grep("^(PRT|PSM|PEP)\\t", lines, value = TRUE)
-  if (length(section) < 2L) {
-    stop("No PRT, PSM, or PEP table was found in the mzTab file.",
-         call. = FALSE)
-  }
-  section_name <- sub("\\t.*$", "", section)
-  selected <- if (any(section_name == "PRT")) "PRT" else section_name[[1L]]
-  section <- section[section_name == selected]
-  rows <- strsplit(section, "\t", fixed = TRUE)
-  header <- rows[[1L]][-1L]
-  body <- rows[-1L]
+  # mzTab uses different tags for section headers and data records.
+  tags <- c(PRT = "PRH", PEP = "PEH", PSM = "PSH")
+  codes <- sub("\t.*$", "", lines)
+  selected <- intersect(names(tags), codes)
+  if (!length(selected)) stop("No PRT, PSM, or PEP table was found in the mzTab file.")
+  selected <- selected[[1L]]
+  heading <- lines[codes == tags[[selected]]]
+  if (length(heading) != 1L) stop("Expected one ", tags[[selected]], " header.")
+  header <- strsplit(heading, "\t", fixed = TRUE)[[1L]][-1L]
+  if (!length(header) || anyDuplicated(header)) stop("Invalid mzTab header.")
+  body <- strsplit(lines[codes == selected], "\t", fixed = TRUE)
+  if (any(lengths(body) > length(header) + 1L)) stop("Unexpected extra mzTab fields.")
   width <- length(header)
   values <- lapply(body, function(row) {
     row <- row[-1L]
+    row[row == "null"] <- NA_character_
     length(row) <- width
     row
   })
@@ -396,6 +398,7 @@ protvis_read_table <- function(path, filename = NULL, sheet = 1L) {
   result <- data.frame(ID = ids, stringsAsFactors = FALSE,
                        check.names = FALSE)
   names_out <- .protvis_clean_sample_name(abundance_cols)
+  if (anyDuplicated(names_out)) stop("Duplicate sample IDs after column normalization.")
   for (i in seq_along(abundance_cols)) {
     result[[names_out[[i]]]] <- .protvis_safe_numeric(
       data[[abundance_cols[[i]]]]

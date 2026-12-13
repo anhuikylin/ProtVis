@@ -10,6 +10,8 @@
 **ProtVis: interactive visualization and downstream interpretation for proteomics and metaproteomics data**
 
 ProtVis is an R/Shiny platform for reproducible proteomics analysis, from imported software outputs or raw mzML data to preprocessing, differential analysis, enrichment, GSEA, pathway interpretation, PTM/PSM inspection, multi-omics, and metaproteomics.
+See the [project workflow guide](PROJECT_WORKFLOW.md) for evidence import, checkpoint recovery, multi-omics handoff, protein counts and cumulative abundance.
+
 
 For detailed tutorials, parameter explanations, examples, and complete workflows, see the **ProtVis Cookbook**:
 

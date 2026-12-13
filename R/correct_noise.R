@@ -687,6 +687,13 @@ correct_noise_server <- function(id, shared_state) {
             list(report)
           )
           dataset$analysis_results$noise_correction_report <- report
+          if (is.null(dataset$checkpoint_info$lineage$import) &&
+              inherits(shared_state$dataset, "ProtVis_dataset")) {
+            parent <- .pv_snapshot(shared_state$dataset, workdir, "import")
+            dataset$metadata$project_key <- parent$metadata$project_key
+            dataset$checkpoint_info$lineage <- parent$checkpoint_info$lineage
+          }
+          dataset <- .pv_snapshot(dataset, workdir, "noise_correction")
           .protvis_ui_sync_state(dataset, shared_state)
           shared_state$correct_noise_result <- result
           rv$noise_report <- report

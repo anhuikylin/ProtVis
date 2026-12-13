@@ -11,7 +11,7 @@ protvis_schema <- function() {
     name = "ProtVis_dataset",
     version = protvis_schema_version(),
     primary_assay = "protein",
-    assay_levels = c("psm", "peptide", "protein"),
+    assay_levels = c("psm", "precursor", "peptide", "protein"),
     core_fields = c(
       "expression_data", "sample_info", "variable_info", "annotation",
       "analysis_results", "result_registry", "artifacts", "workflow",
@@ -43,7 +43,7 @@ protvis_schema <- function() {
     metaproteomics = list(
       protein_abundance = "expression_data",
       relation_layers = c(
-        "psm", "peptide", "protein", "taxonomy", "function", "taxon_function"
+        "psm", "precursor", "peptide", "protein", "taxonomy", "function", "taxon_function"
       ),
       annotation_domains = c(
         "taxonomy", "GO", "KEGG", "eggNOG", "CAZy", "COG", "EC"
@@ -267,6 +267,12 @@ protvis_standardize_dataset <- function(object) {
       n_rows = NROW(assays$peptide), updated_at = as.character(Sys.time())
     )
   }
+  if (!is.null(assays$precursor)) {
+    registry$precursor <- list(
+      level = "precursor", storage = "analysis_results$assays$precursor",
+      n_rows = NROW(assays$precursor), updated_at = as.character(Sys.time())
+    )
+  }
   if (!is.null(assays$psm)) {
     registry$psm <- list(
       level = "psm", storage = "analysis_results$assays$psm",
@@ -288,9 +294,9 @@ protvis_standardize_dataset <- function(object) {
 
 #' Extract a canonical assay from a ProtVis_dataset.
 #' @param object A ProtVis_dataset.
-#' @param level One of protein, peptide, or psm.
+#' @param level One of protein, peptide, precursor, or psm.
 #' @export
-protvis_assay <- function(object, level = c("protein", "peptide", "psm")) {
+protvis_assay <- function(object, level = c("protein", "peptide", "precursor", "psm")) {
   object <- protvis_standardize_dataset(object)
   level <- match.arg(level)
   if (identical(level, "protein")) return(object$expression_data)
@@ -301,9 +307,9 @@ protvis_assay <- function(object, level = c("protein", "peptide", "psm")) {
   NULL
 }
 
-#' Register a PSM or peptide assay in a ProtVis_dataset.
+#' Register a PSM, precursor or peptide assay in a ProtVis_dataset.
 #' @export
-register_protvis_assay <- function(object, level = c("psm", "peptide"),
+register_protvis_assay <- function(object, level = c("psm", "precursor", "peptide"),
                                    data, source = NULL) {
   object <- protvis_standardize_dataset(object)
   level <- match.arg(level)

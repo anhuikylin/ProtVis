@@ -34,6 +34,7 @@ wgcna_ui <- function(id) {
 
             bslib::accordion_panel(
               title = "Data Input",
+              shiny::checkboxInput(ns("project_selection"), "Use project selection", FALSE),
               shiny::fileInput(
                 ns("ExpMat"),
                 "Upload expression matrix",
@@ -342,6 +343,10 @@ wgcna_server <- function(id, rv = NULL) {
     )
 
     data <- shiny::reactive({
+      if (isTRUE(input$project_selection)) {
+        m <- .pv_selected_matrix(rv)
+        return(data.frame(ID = rownames(m), m, check.names = FALSE))
+      }
       shiny::req(input$ExpMat)
       read_input_table(input$ExpMat$datapath)
     })

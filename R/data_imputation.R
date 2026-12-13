@@ -611,6 +611,7 @@ data_imputation_server <- function(id, shared_state) {
       )
       dataset <- .protvis_save_change_report(dataset, "imputation",
         rv$expression_matrix, imputed_df, input$choice_method)
+      dataset <- .pv_snapshot(dataset, shared_state$workdir, "imputation")
       .protvis_ui_sync_state(dataset, shared_state)
       .protvis_save_stage_dataset(
         dataset,

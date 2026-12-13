@@ -70,6 +70,8 @@ protvis_stage_labels <- function() {
   if (!is.list(params)) stop("params must be a list.", call. = FALSE)
   if (!is.null(params[[stage]]) && is.list(params[[stage]])) {
     params <- params[[stage]]
+  } else if (any(names(params) %in% .protvis_stage_order)) {
+    params <- list()
   }
   if (!is.null(method)) params$method <- method
   if (length(dots) > 0L) {
@@ -577,6 +579,10 @@ run_protvis_step <- function(dataset, stage, params = list(),
   validate_protvis_dataset(dataset)
   stage <- normalise_protvis_stage(stage)
   params <- .protvis_stage_parameters(stage, params, method, list(...))
+  if (stage == "noise_correction" && is.null(dataset$checkpoint_info$lineage$import) &&
+      is.null(.protvis_last_success_stage(dataset))) {
+    dataset <- .pv_snapshot(dataset, checkpoint_dir %||% dataset$checkpoint_info$directory, "import")
+  }
   started <- Sys.time()
   candidate <- .protvis_new_analysis_dataset(
     .protvis_clear_downstream(dataset, stage), stage, params
@@ -665,6 +671,8 @@ run_protvis_step <- function(dataset, stage, params = list(),
       candidate$checkpoint_info$directory <- normalizePath(
         directory, winslash = "/", mustWork = FALSE
       )
+      candidate$checkpoint_info$stage <- stage
+      candidate$checkpoint_info$lineage[[stage]] <- checkpoint
       candidate$checkpoint_info$latest_path <- checkpoint
       candidate$checkpoint_info$last_successful_stage <- stage
     }
@@ -760,6 +768,7 @@ resume_protvis_pipeline <- function(dataset_or_directory, stages = NULL,
   } else {
     current <- restore_protvis_checkpoint(dataset_or_directory)
   }
+  if (!length(params)) params <- .pv_saved_params(current)
   failed <- .protvis_last_failed_stage(current)
   from_stage <- from_stage %||% failed
   if (is.null(from_stage)) from_stage <- .protvis_next_stage(
@@ -788,31 +797,12 @@ resume_protvis_pipeline <- function(dataset_or_directory, stages = NULL,
 rerun_protvis_downstream <- function(dataset_or_directory, from_stage,
                                      params = list(), checkpoint_dir = NULL,
                                      ...) {
-  from_stage <- normalise_protvis_stage(from_stage)
-  if (inherits(dataset_or_directory, "ProtVis_dataset") ||
-      inherits(dataset_or_directory, "mass_dataset")) {
-    current <- as_protvis_dataset(dataset_or_directory)
-    directory <- checkpoint_dir %||% current$checkpoint_info$directory %||%
-      current$metadata$checkpoint_dir
-    index <- match(from_stage, .protvis_stage_order)
-    previous <- if (index > 1L) .protvis_stage_order[[index - 1L]] else NULL
-    if (!is.null(directory) && !is.null(previous)) {
-      current <- tryCatch(
-        restore_protvis_checkpoint(directory, stage = previous),
-        error = function(e) current
-      )
-    }
-  } else {
-    directory <- checkpoint_dir %||% dataset_or_directory
-    index <- match(from_stage, .protvis_stage_order)
-    previous <- if (index > 1L) .protvis_stage_order[[index - 1L]] else NULL
-    current <- restore_protvis_checkpoint(directory, stage = previous)
-  }
-  stages <- .protvis_stage_order[
-    seq.int(match(from_stage, .protvis_stage_order), length(.protvis_stage_order))
-  ]
-  run_protvis_pipeline(current, stages = stages, params = params,
-                       checkpoint_dir = directory, ...)
+  current <- if (is.character(dataset_or_directory)) {
+    restore_protvis_checkpoint(dataset_or_directory)
+  } else as_protvis_dataset(dataset_or_directory)
+  directory <- checkpoint_dir %||% current$checkpoint_info$directory %||%
+    current$metadata$checkpoint_dir
+  .pv_revise(current, from_stage, params, directory, ...)
 }
 
 #' Retry the most recently failed processing node.

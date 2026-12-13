@@ -64,7 +64,7 @@ protvis_dataset_ui <- function(id) {
               builtin$file,
               paste0(builtin$source, " — ", builtin$file)
             ),
-            selected = "Raw_reporter_corrected_5groups_verified.csv"
+            selected = "MaxQuant_output.xlsx"
           ),
           shiny::uiOutput(ns("builtin_provenance")),
           shiny::fileInput(
@@ -101,6 +101,9 @@ protvis_dataset_ui <- function(id) {
             ns("max_missing"), "Maximum missing fraction",
             value = 0.5, min = 0, max = 0.99, step = 0.05
           ),
+          shiny::selectInput(ns("first_group"), "Differential analysis · numerator", NULL),
+          shiny::selectInput(ns("second_group"), "Differential analysis · reference", NULL),
+          shiny::helpText("Pipeline differential analysis uses a two-group Welch test. For limma and detection filtering, use DEP analysis."),
           shiny::numericInput(
             ns("fdr"), "FDR threshold", value = 0.05, min = 0.0001,
             max = 1, step = 0.01
@@ -172,7 +175,8 @@ protvis_dataset_ui <- function(id) {
     normalization = list(method = as.character(
       input$normalization_method %||% "median"
     )),
-    differential_analysis = list(fdr = as.numeric(input$fdr %||% 0.05)),
+    differential_analysis = list(fdr = as.numeric(input$fdr %||% 0.05),
+                                 group1 = input$first_group, group2 = input$second_group),
     list()
   )
 }
@@ -227,6 +231,19 @@ protvis_dataset_server <- function(id, shared_state = NULL) {
       dataset = NULL, error = NULL, message = NULL
     )
 
+    shiny::observeEvent(shared_state$dataset, {
+      rv$dataset <- shared_state$dataset
+    }, ignoreNULL = FALSE)
+
+    shiny::observeEvent(rv$dataset$sample_info$group, {
+      groups <- setdiff(unique(rv$dataset$sample_info$group), c("Unassigned", "", NA_character_))
+      for (i in 1:2) {
+        id <- c("first_group", "second_group")[i]
+        shiny::updateSelectInput(session, id, choices = groups,
+          selected = intersect(input[[id]], groups) %||% if (length(groups) >= i) groups[i] else character())
+      }
+    })
+
     notify <- function(text, type = "message") {
       rv$message <- as.character(text)
       tryCatch(shiny::showNotification(text, type = type),
@@ -252,7 +269,10 @@ protvis_dataset_server <- function(id, shared_state = NULL) {
       rv$dataset <- dataset
       rv$error <- NULL
       .protvis_ui_sync_state(dataset, shared_state)
-      .protvis_ui_save_legacy(dataset, shared_state)
+      if (!is.null(shared_state) && !identical(shared_state$workdir, dataset$checkpoint_info$directory))
+        shared_state$dep_results <- list()
+      if (!is.null(shared_state) && length(dataset$checkpoint_info$directory))
+        shared_state$workdir <- dataset$checkpoint_info$directory
       if (!is.null(message)) notify(message, "message")
       invisible(dataset)
     }
@@ -286,9 +306,21 @@ protvis_dataset_server <- function(id, shared_state = NULL) {
       )
     })
 
+    start_project <- function(dataset, message) {
+      directory <- protvis_output_directory(
+        tempfile("project-", tmpdir = .protvis_ui_checkpoint_dir(input, shared_state)))
+      dataset$metadata$output_directory <- directory
+      dataset <- .pv_snapshot(dataset, directory, "import")
+      if (!is.null(shared_state)) {
+        shared_state$data_source <- dataset$metadata$source
+        shared_state$dataset_history <- list()
+      }
+      set_dataset(dataset, message, auto_export = FALSE)
+    }
+
     shiny::observeEvent(input$load_builtin, {
       selected_file <- as.character(input$builtin_source %||%
-                                      "Raw_reporter_corrected_5groups_verified.csv")
+                                      "MaxQuant_output.xlsx")
       selected_row <- builtin[builtin$file == selected_file, , drop = FALSE]
       if (nrow(selected_row) != 1L) {
         notify("The selected built-in example is not available.", "error")
@@ -298,9 +330,9 @@ protvis_dataset_server <- function(id, shared_state = NULL) {
       dataset <- safe_call(
         paste0("Built-in ", selected_source, " import"),
         load_protvis_builtin_data(source = selected_source,
-                                   file = selected_file)
+                                   file = selected_file, auto_export = FALSE)
       )
-      if (!is.null(dataset)) set_dataset(
+      if (!is.null(dataset)) start_project(
         dataset, paste0("Built-in ", selected_source, " example loaded: ",
                         selected_file)
       )
@@ -313,10 +345,10 @@ protvis_dataset_server <- function(id, shared_state = NULL) {
         import_protvis(
           path = input$data_file$datapath,
           source = input$source,
-          filename = input$data_file$name
+          filename = input$data_file$name, auto_export = FALSE
         )
       )
-      if (!is.null(dataset)) set_dataset(
+      if (!is.null(dataset)) start_project(
         dataset, paste0(input$source, " imported into ProtVis_dataset.")
       )
     }, ignoreInit = TRUE)
@@ -332,6 +364,15 @@ protvis_dataset_server <- function(id, shared_state = NULL) {
         )
         if (!is.null(info)) {
           current <- rv$dataset
+          if (!"sample_id" %in% names(info) || anyDuplicated(info$sample_id) ||
+              !setequal(info$sample_id, colnames(current$expression_data))) {
+            notify("Provide one sample_id for each matrix column.", "error")
+            return(invisible(NULL))
+          }
+          if (!is.null(.protvis_last_success_stage(current))) {
+            notify("Edit sample metadata at import before processing.", "error")
+            return(invisible(NULL))
+          }
           current <- .protvis_new_analysis_dataset(
             current, "sample_info", list(method = "sample_info")
           )
@@ -342,6 +383,9 @@ protvis_dataset_server <- function(id, shared_state = NULL) {
             current, "sample_info", status = "success",
             parameters = list(filename = input$sample_file$name)
           )
+          current$sample_info_note <- .protvis_normalise_note(
+            current$sample_info_note, names(current$sample_info), "sample")
+          current <- .pv_snapshot(current, .protvis_ui_checkpoint_dir(input, shared_state), "import")
           set_dataset(current, "Sample metadata updated.")
         }
       }
@@ -352,7 +396,11 @@ protvis_dataset_server <- function(id, shared_state = NULL) {
         "Checkpoint restore",
         restore_protvis_checkpoint(input$checkpoint_upload$datapath)
       )
-      if (!is.null(restored)) set_dataset(restored, "Checkpoint restored.")
+      if (!is.null(restored)) {
+        restored <- safe_call("Relocate project", .pv_relocate(restored,
+          tempfile("restored-", tmpdir = .protvis_ui_checkpoint_dir(input, shared_state))))
+        if (!is.null(restored)) set_dataset(restored, "Checkpoint restored.", auto_export = FALSE)
+      }
     }, ignoreInit = TRUE)
 
     shiny::observeEvent(input$restore, {
@@ -446,6 +494,7 @@ protvis_dataset_server <- function(id, shared_state = NULL) {
                                    method = input$normalization_method %||% "median"
                                  ),
                                  differential_analysis = list(
+                                   group1 = input$first_group, group2 = input$second_group,
                                    fdr = as.numeric(input$fdr %||% 0.05)
                                  )
                                ))

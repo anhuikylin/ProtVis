@@ -598,7 +598,7 @@ co_enrichment_server <- function(id, shared_state = NULL) {
 
       candidate_patterns <- c(
         "p_adjust", "p.adjust", "padj", "adj_p", "adjusted_p",
-        "qvalue", "fdr", "pvalue", "p_value", "p.value"
+        "qvalue", "fdr"
       )
 
       for (p in candidate_patterns) {
@@ -608,12 +608,7 @@ co_enrichment_server <- function(id, shared_state = NULL) {
         }
       }
 
-      numeric_cols <- cn[vapply(df, is.numeric, logical(1))]
-      if (length(numeric_cols) > 0) {
-        return(numeric_cols[1])
-      }
-
-      cn[1]
+      character(0)
     }
 
     safe_numeric <- function(x) {
@@ -1033,6 +1028,18 @@ co_enrichment_server <- function(id, shared_state = NULL) {
       }, ignoreNULL = TRUE)
     }
 
+
+    shiny::observeEvent(shared_state$co_tables, {
+      for (i in 1:2) {
+        df <- shared_state$co_tables[[i]]
+        rv[[paste0("df", i)]] <- df
+        shiny::updateSelectInput(session, paste0("pathway_col_", i),
+          choices = names(df), selected = guess_pathway_col(df))
+        shiny::updateSelectInput(session, paste0("padj_col_", i),
+          choices = names(df), selected = guess_padj_col(df))
+      }
+      rv$df3 <- NULL
+    })
 
     shiny::observeEvent(input$load_example, {
       apply_example_enrichment_data()

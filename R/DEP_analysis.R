@@ -1258,6 +1258,11 @@ DEP_analysis_server <- function(id, shared_state) {
           }
         }
 
+        if (inherits(shared_state$dataset, "ProtVis_dataset") &&
+            length(shared_state$dataset$checkpoint_info$lineage)) {
+          step4 <- .pv_stage_object(shared_state$dataset, "transformation")
+          step6 <- .pv_stage_object(shared_state$dataset, "normalization")
+        }
         if (is.null(step6) && inherits(shared_state$dataset, "ProtVis_dataset")) {
           step6 <- shared_state$dataset
         }

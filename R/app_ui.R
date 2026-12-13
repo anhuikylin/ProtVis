@@ -1158,7 +1158,7 @@ app_ui <- function(request) {
     shinyjs::useShinyjs(),
     golem_add_external_resources(),
     bslib::page_navbar(
-      title = "ProtVis",
+      title = "ProtVis", id = "protvis_nav",
       theme = bslib::bs_theme(
         version = 5,
         bootswatch = "lumen",
@@ -1202,11 +1202,18 @@ app_ui <- function(request) {
         )
       ),
 
-      bslib::nav_panel(
+      bslib::nav_menu(
+        "Project",
+        icon = bsicons::bs_icon("folder2-open"),
+        bslib::nav_panel("Data input", .pv_import_ui("mapped_import")),
+        bslib::nav_panel("Pipeline and export", protvis_dataset_ui("pipeline")),
+        bslib::nav_panel("Dataset explorer", .pv_explorer_ui("explorer")),
+        bslib::nav_panel("Results & candidates", .pv_transfer_ui("transfer")),
+        bslib::nav_panel(
         "Project Dashboard",
         value = "project_dashboard",
         icon = bsicons::bs_icon("speedometer2"),
-        protvis_dashboard_ui("project_dashboard")
+        protvis_dashboard_ui("project_dashboard"))
       ),
 
       bslib::nav_menu(
@@ -1241,9 +1248,13 @@ app_ui <- function(request) {
       ),
 
       bslib::nav_menu(
+        "Data summary", icon = bsicons::bs_icon("clipboard-data"),
+        bslib::nav_panel("Overview", icon = bsicons::bs_icon("clipboard-data"), overview_ui("overview")),
+        bslib::nav_panel("Protein counts & cumulative abundance", .pv_abundance_ui("abundance"))
+      ),
+      bslib::nav_menu(
         "Downstream analysis",
         icon = bsicons::bs_icon("bar-chart-line"),
-        bslib::nav_panel("Overview", icon = bsicons::bs_icon("clipboard-data"), overview_ui("overview")),
         bslib::nav_panel("DEP analysis", icon = bsicons::bs_icon("graph-up-arrow"), DEP_analysis_ui("DEP_analysis")),
         bslib::nav_panel(
           "Enrichment analysis",
@@ -1297,6 +1308,8 @@ app_ui <- function(request) {
       bslib::nav_menu(
         "Toolkits",
         icon = bsicons::bs_icon("tools"),
+        bslib::nav_panel("Protein Workbench", value = "candidate_protein",
+                         icon = bsicons::bs_icon("collection"), protein_workbench_ui("protein_workbench")),
         bslib::nav_panel("Protein Extract", icon = bsicons::bs_icon("file-earmark-medical"), protein_extract_ui("protein_extract")),
         bslib::nav_panel("Subcellular localization", icon = bsicons::bs_icon("geo-alt"), subcellular_localization_ui("subcellular_localization")),
         bslib::nav_panel("Background Make", icon = bsicons::bs_icon("collection"), background_make_ui("background_make")),

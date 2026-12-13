@@ -1299,6 +1299,9 @@ protein_workbench_ui <- function(id) {
 #' @export
 protein_workbench_server <- function(id, shared_state = NULL) {
   shiny::moduleServer(id, function(input, output, session) {
+    shiny::observeEvent(shared_state$candidate_query, {
+      shiny::updateTextInput(session, "query", value = shared_state$candidate_query)
+    })
     rv <- shiny::reactiveValues(
       search = base::data.frame(),
       entry = NULL,

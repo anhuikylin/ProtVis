@@ -448,6 +448,7 @@ data_normalization_server <- function(id, shared_state) {
       )
       dataset <- .protvis_save_change_report(dataset, "normalization",
         expr_df, normalized_data, resolved_method)
+      dataset <- .pv_snapshot(dataset, workdir, "normalization")
       .protvis_ui_sync_state(dataset, shared_state)
       .protvis_save_stage_dataset(
         dataset,

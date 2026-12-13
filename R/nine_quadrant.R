@@ -65,6 +65,7 @@ nine_quadrant_ui <- function(id) {
         bslib::accordion_panel(
           "Data Input",
           shiny::tags$small("Load the built-in 2,800-row example or upload your own file.", class = "text-muted"),
+          shiny::checkboxInput(ns("project_selection"), "Use project selection", FALSE),
           shiny::fileInput(
             ns("file"),
             "Upload CSV/XLSX File",
@@ -236,7 +237,7 @@ nine_quadrant_server <- function(id, shared_state = NULL) {
     builtin_loaded <- shiny::reactiveVal(FALSE)
     plot_ready <- shiny::reactiveVal(FALSE)
     has_data <- shiny::reactive({
-      !is.null(input$file) || isTRUE(builtin_loaded())
+      isTRUE(input$project_selection) || !is.null(input$file) || isTRUE(builtin_loaded())
     })
     reset_plot <- function() {
       plot_ready(FALSE)
@@ -253,7 +254,12 @@ nine_quadrant_server <- function(id, shared_state = NULL) {
       reset_plot()
     })
 
+    shiny::observeEvent(list(input$project_selection, shared_state$omics_matrix), reset_plot(), ignoreInit = TRUE)
     data <- shiny::reactive({
+      if (isTRUE(input$project_selection)) {
+        m <- .pv_selected_matrix(shared_state)
+        return(data.frame(ID = rownames(m), m, check.names = FALSE))
+      }
       shiny::req(has_data())
       if (is.null(input$file)) return(builtin_data)
       ext <- tools::file_ext(input$file$name)
@@ -277,7 +283,7 @@ nine_quadrant_server <- function(id, shared_state = NULL) {
         ))
       }
       df <- data()
-      source <- if (is.null(input$file)) {
+      source <- if (isTRUE(input$project_selection)) "Project selection" else if (is.null(input$file)) {
         "Built-in example loaded"
       } else {
         paste0("Uploaded file loaded: ", input$file$name)
@@ -309,7 +315,7 @@ nine_quadrant_server <- function(id, shared_state = NULL) {
           "font-weight:500;"
         ),
         paste0(nrow(df), " rows × ", ncol(df), " columns",
-               if (is.null(input$file)) " · built-in example" else "")
+               if (isTRUE(input$project_selection)) " · project" else if (is.null(input$file)) " · built-in example" else "")
       )
     })
 

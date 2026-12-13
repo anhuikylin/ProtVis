@@ -491,6 +491,7 @@ methods::setMethod(
     return(data.frame(
       sample_id = sample_id,
       class = group,
+      accession = genotype,
       maxquant_id = samples,
       group = group,
       batch = batch,

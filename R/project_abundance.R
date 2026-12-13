@@ -1,0 +1,188 @@
+# One row per protein group. No replacement of missing intensities with zero.
+.pv_groups <- function(info, fields) {
+  if (!length(fields) || !all(fields %in% names(info))) stop("Choose grouping fields.")
+  values <- lapply(info[fields], function(x) trimws(as.character(x)))
+  if (any(vapply(values, function(x) anyNA(x) || any(!nzchar(x)), logical(1))))
+    stop("Grouping fields contain missing labels.")
+  labels <- do.call(paste, c(values, sep = " / "))
+  split(seq_along(labels), factor(labels, levels = unique(labels)))
+}
+
+.pv_summary_input <- function(matrix, info) {
+  x <- as.matrix(matrix)
+  if (!is.numeric(x) || !nrow(x) || !ncol(x) || is.null(rownames(x)) ||
+      anyDuplicated(rownames(x)) || anyDuplicated(colnames(x)) ||
+      is.null(colnames(x)) || anyDuplicated(info$sample_id) ||
+      !setequal(colnames(x), info$sample_id)) stop("Unique aligned feature and sample IDs required.")
+  info[match(colnames(x), info$sample_id), , drop = FALSE]
+}
+
+protvis_group_counts <- function(matrix, info, fields = "group", minimum = 1L,
+                                 zero_missing = TRUE,
+                                 statistic = c("minimum", "maximum", "mean", "median")) {
+  statistic <- match.arg(statistic)
+  if (statistic != "minimum") minimum <- 1L
+  info <- .pv_summary_input(matrix, info)
+  groups <- .pv_groups(info, fields)
+  if (length(minimum) != 1 || !is.finite(minimum) || minimum < 1 ||
+      minimum != floor(minimum) || any(lengths(groups) < minimum))
+    stop("Minimum detections must be an integer within every group size.")
+  ok <- is.finite(as.matrix(matrix))
+  if (zero_missing) ok <- ok & as.matrix(matrix) != 0
+  do.call(rbind, lapply(names(groups), function(g) {
+    i <- groups[[g]]
+    n <- colSums(ok[, i, drop = FALSE])
+    count <- switch(statistic,
+      minimum = sum(rowSums(ok[, i, drop = FALSE]) >= minimum),
+      maximum = max(n), mean = mean(n), median = stats::median(n))
+    data.frame(group = g, samples = length(i), statistic = statistic,
+               minimum = if (statistic == "minimum") minimum else NA_integer_,
+               proteins = count,
+               peak_samples = paste(names(n)[n == max(n)], collapse = ";"),
+               info[i[1], fields[fields != "group"], drop = FALSE],
+               row.names = NULL, check.names = FALSE)
+  }))
+}
+
+protvis_cumulative_abundance <- function(matrix, info, fields = "group",
+                                          scale = c("linear", "log2"),
+                                          aggregation = c("mean", "sum")) {
+  info <- .pv_summary_input(matrix, info)
+  groups <- .pv_groups(info, fields)
+  x <- as.matrix(matrix)
+  scale <- match.arg(scale)
+  aggregation <- match.arg(aggregation)
+  if (any(is.infinite(x))) stop("Remove infinite intensities.")
+  if (scale == "log2") x <- 2^x
+  if (any(x < 0, na.rm = TRUE) || any(is.infinite(x)))
+    stop("Select linear or unshifted log2 intensities. Check the input range.")
+  do.call(rbind, lapply(names(groups), function(g) {
+    block <- x[, groups[[g]], drop = FALSE]
+    a <- if (aggregation == "mean") rowMeans(block, na.rm = TRUE) else rowSums(block, na.rm = TRUE)
+    i <- which(is.finite(a) & a > 0)
+    i <- i[order(-a[i], rownames(x)[i])]
+    total <- sum(a[i])
+    if (!is.finite(total) || total <= 0) stop("No finite positive total for ", g)
+    data.frame(group = g, rank = seq_along(i), protein_id = rownames(x)[i],
+               observed = rowSums(is.finite(block))[i], abundance = a[i],
+               fraction = a[i] / total, cumulative = cumsum(a[i]) / total,
+               row.names = NULL)
+  }))
+}
+
+.pv_abundance_plots <- function(counts, curves, label) {
+  theme <- ggplot2::theme_classic(base_size = 8) +
+    ggplot2::theme(legend.position = "bottom", text = ggplot2::element_text(colour = "black"))
+  counts$group <- factor(counts$group, levels = rev(counts$group))
+  list(counts = ggplot2::ggplot(counts, ggplot2::aes(x = proteins, y = group)) +
+         ggplot2::geom_col(fill = "#78acbf", width = .75) +
+         ggplot2::geom_text(ggplot2::aes(label = round(proteins, 1)), hjust = -.15, size = 2.6) +
+         ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = c(0, .2))) +
+         ggplot2::labs(x = label, y = NULL) + theme,
+       curves = ggplot2::ggplot(curves, ggplot2::aes(x = rank, y = cumulative,
+                                                     colour = group, group = group)) +
+         ggplot2::geom_line(linewidth = .5) +
+         ggplot2::coord_cartesian(ylim = c(0, 1)) +
+         ggplot2::labs(x = "Proteins ranked high to low", y = "Cumulative abundance",
+                       colour = NULL) + theme)
+}
+
+.pv_abundance_ui <- function(id) {
+  ns <- shiny::NS(id)
+  bslib::layout_sidebar(sidebar = bslib::sidebar(width = 340,
+    shiny::selectInput(ns("source"), "Measurement source", c("Active matrix", "Inspected checkpoint")),
+    shiny::helpText("Use a pre-imputation matrix. Centered or row-shifted values cannot recover abundance shares."),
+    shiny::selectizeInput(ns("fields"), "4C · Count by", NULL, multiple = TRUE),
+    shiny::selectInput(ns("statistic"), "Count statistic", c("Detected in at least N replicates" = "minimum",
+      "Maximum sample count" = "maximum", "Mean sample count" = "mean", "Median sample count" = "median")),
+    shiny::numericInput(ns("minimum"), "Minimum detected replicates", 1, min = 1, step = 1),
+    shiny::checkboxInput(ns("zeros"), "Treat zero as missing", TRUE),
+    shiny::checkboxInput(ns("identified"), "Input represents identification evidence", FALSE),
+    shiny::selectizeInput(ns("pool"), "4D · Rank by", NULL, multiple = TRUE),
+    shiny::selectInput(ns("scale"), "Intensity scale", c("Counts only" = "counts", "Linear" = "linear",
+                                                        "Unshifted log2" = "log2")),
+    shiny::selectInput(ns("agg"), "Across samples", c("Observed mean" = "mean", "Sum" = "sum")),
+    shiny::actionButton(ns("run"), "Calculate · active runs saved", class = "btn-primary")),
+    shiny::textOutput(ns("origin")),
+    bslib::layout_columns(
+      bslib::card(bslib::card_header("4C · Protein counts"), shiny::plotOutput(ns("counts")),
+                  shiny::downloadButton(ns("counts_csv"), "Count table")),
+      bslib::card(bslib::card_header("4D · Cumulative abundance"), shiny::plotOutput(ns("curves")),
+                  shiny::downloadButton(ns("curves_csv"), "Ranked proteins"))),
+    shiny::downloadButton(ns("samples_csv"), "Per-sample counts"),
+    shiny::downloadButton(ns("pdf"), "Vector PDF · 160 mm"))
+}
+
+.pv_abundance_server <- function(id, state, inspected) {
+  shiny::moduleServer(id, function(input, output, session) {
+    source_data <- shiny::reactive({
+      if (identical(input$source, "Inspected checkpoint")) shiny::req(inspected())
+      else shiny::req(state$dataset)
+    })
+    shiny::observeEvent(source_data()$sample_info, {
+      fields <- names(source_data()$sample_info)
+      for (key in c("fields", "pool")) {
+        selected <- intersect(shiny::isolate(input[[key]]), fields)
+        if (!length(selected)) selected <- if (key == "pool") {
+          candidates <- intersect(c("genotype", "accession", "condition"), fields)
+          info <- source_data()$sample_info
+          choices <- candidates[vapply(info[candidates], function(v) !anyNA(v) && length(unique(v)) > 1, logical(1))]
+          (choices %||% "group")[1]
+        } else "group"
+        shiny::updateSelectizeInput(session, key, choices = fields, selected = selected)
+      }
+    })
+    result <- shiny::reactiveVal()
+    shiny::observeEvent(list(state$workdir, input$source, inspected()), result(NULL), ignoreInit = TRUE)
+    shiny::observeEvent(input$scale, {
+      if (identical(input$scale, "log2")) shiny::updateCheckboxInput(session, "zeros", value = FALSE)
+    })
+    shiny::observeEvent(input$run, .pv_try({
+      result(NULL)
+      d <- source_data()
+      if (!nzchar(input$scale)) stop("Specify the original intensity scale.")
+      x <- as.matrix(d$expression_data)
+      info <- d$sample_info
+      statistic <- input$statistic %||% "minimum"
+      counts <- protvis_group_counts(x, info, input$fields, input$minimum, input$zeros, statistic)
+      samples <- protvis_group_counts(x, info, "sample_id", 1L, input$zeros)
+      samples <- data.frame(info, proteins = samples$proteins[match(info$sample_id, samples$group)])
+      if (input$zeros) x[x == 0 & is.finite(x)] <- NA_real_
+      curves <- if (input$scale == "counts") NULL else
+        protvis_cumulative_abundance(x, info, input$pool, input$scale, input$agg)
+      label <- if (input$identified) "Identified proteins" else "Quantified proteins"
+      params <- shiny::reactiveValuesToList(input)[c("source","fields","minimum","zeros","identified","pool","scale","agg")]
+      params$statistic <- statistic
+      params$stage <- d$checkpoint_info$stage %||% d$process_info$active_stage
+      params$object <- protvis_dataset_name(d)
+      params$checkpoint <- d$checkpoint_info$latest_path
+      plots <- .pv_abundance_plots(counts, curves, label)
+      if (is.null(curves)) plots$curves <- NULL
+      if (identical(input$source, "Active matrix")) {
+        .protvis_record_shared_run(state, "protein_abundance_summary", "group_counts_and_rank",
+          parameters = params, tables = Filter(Negate(is.null),
+            list(counts = counts, curves = curves, samples = samples)))
+      }
+      result(list(samples = samples, counts = counts, curves = curves, plots = plots,
+        origin = paste(params$source, params$object, params$stage, label, statistic, input$scale, input$agg,
+          if (input$source != "Active matrix") "Read-only preview" else "Saved run", sep = " · ")))
+    }))
+    output$origin <- shiny::renderText(shiny::req(result())$origin)
+    for (name in c("counts", "curves")) local({
+      key <- name
+      output[[key]] <- shiny::renderPlot(shiny::req(result())$plots[[key]])
+      output[[paste0(key, "_csv")]] <- shiny::downloadHandler(
+        function() paste0(key, ".csv"), function(file) utils::write.csv(shiny::req(result())[[key]], file, row.names = FALSE))
+    })
+    output$samples_csv <- shiny::downloadHandler(function() "sample_counts.csv", function(file)
+      utils::write.csv(shiny::req(result())$samples, file, row.names = FALSE))
+    output$pdf <- shiny::downloadHandler(function() "protein_abundance.pdf", function(file) {
+      plots <- shiny::req(result())$plots
+      if (capabilities("cairo")) grDevices::cairo_pdf(file, width = 160/25.4, height = 85/25.4)
+      else grDevices::pdf(file, width = 160/25.4, height = 85/25.4, useDingbats = FALSE)
+      on.exit(grDevices::dev.off())
+      grid::grid.newpage()
+      if (length(plots) == 1L) print(plots$counts) else for (i in 1:2) print(plots[[i]], vp = grid::viewport(x = (2*i-1)/4, width = .49))
+    })
+  })
+}

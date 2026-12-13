@@ -47,7 +47,7 @@ test_that("application uses the new localization module", {
 
   expect_match(ui, 'nav_panel\\("Subcellular localization"')
   expect_match(ui, 'subcellular_localization_ui\\("subcellular_localization"\\)')
-  expect_match(server, 'subcellular_localization_server\\("subcellular_localization"\\)')
+  expect_match(server, 'subcellular_localization_server("subcellular_localization", shared_state = shared_state)', fixed = TRUE)
   expect_match(module, 'checkboxGroupInput')
   expect_match(module, 'Plant-mPLoc')
   expect_match(module, 'WoLF PSORT')
@@ -57,7 +57,7 @@ test_that("application uses the new localization module", {
 
 test_that("effective Toolkits UI uses the same localization module as the server", {
   active_ui <- paste(
-    readLines(testthat::test_path("..", "..", "R", "zzzz_protein_workbench_app_ui.R")),
+    readLines(testthat::test_path("..", "..", "R", "app_ui.R")),
     collapse = "\n"
   )
   server <- paste(
