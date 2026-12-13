@@ -42,3 +42,24 @@ Open **Data summary → Protein counts & cumulative abundance**. Use the pre-imp
 4. Select observed mean or sum. The curve ranks positive aggregate abundances in descending order and accumulates each protein's share of the group total. Download the vector PDF and the group, sample and rank CSVs.
 
 The built-in fixture is useful for software verification. It does not establish the original manuscript's count rule or ranking input. No manuscript counts are hard-coded.
+
+## Figure 2 evidence checks
+
+Run `Rscript dev/verify_source_levels.R /path/to/MSstatsConvert` with [MSstatsConvert test inputs](https://github.com/bioc/MSstatsConvert/tree/5bcdba1e6ea63cedc5ec8c4001abcb48ed44637d/inst/tinytest/raw_data) and [ProtVisDatabase](https://github.com/anhuikylin/ProtVisDatabase/tree/1b253c5df6061bee46842ebbc9ddc7fabaa77f1c). The script uses explicit column mappings, checks raw assay retention for lower levels and compares all protein-by-sample values with a separate grouped calculation.
+
+| Source | Input or measure | Rows counted / input | Protein rows × samples |
+|---|---|---:|---:|
+| MaxQuant | Evidence ID and intensity, precursor evidence | 1575 / 1575 | 5 × 15 |
+| Proteome Discoverer | PSM scan and intensity | 247 / 247 | 5 × 15 |
+| DIA-NN | Modified sequence + charge | 64 / 64 | 20 × 3 |
+| DIA-NN | PG.Quantity | 47 / 64 | 20 × 3 |
+| Spectronaut | EG.PrecursorId with FG.Quantity | 108 / 648 | 1 × 6 |
+| Spectronaut | PEP.GroupingKey with PEP.Quantity | 102 / 648 | 1 × 6 |
+| Spectronaut | PG.Quantity | 6 / 648 | 1 × 6 |
+| Skyline | Precursor isotope components including fragment identity | 2115 / 2115 | 5 × 15 |
+| FragPipe | MSstats peptide sequence + charge | 192 / 192 | 10 × 6 |
+| OpenMS | MSstats peptide sequence + charge | 343 / 343 | 5 × 12 |
+
+For repeated higher-level quantities in transition reports, enable **Count identical repeated quantities once** after selecting the appropriate feature key. Conflicting values remain errors. The Skyline count includes isotope components. MaxQuant evidence IDs can distinguish multiple observations of a precursor. The PSM intensity check validates transport and summation only. A summed PSM intensity requires scientific justification before use as a protein abundance estimate.
+
+Seven additional protein adapter examples check dataset construction. The 28 source/level combinations in test-project-workflow.R use a controlled mapped table. They check the common interface and do not establish native support for every export format or version.

@@ -266,7 +266,7 @@ protvis_read_table <- function(path, filename = NULL, sheet = 1L) {
   if (ext %in% c("mztab", "mztext")) return(.protvis_mztab_table(path))
   if (ext %in% c("tsv", "txt", "tab")) {
     return(as.data.frame(
-      data.table::fread(path, sep = "\t", data.table = FALSE,
+      data.table::fread(path, sep = "auto", data.table = FALSE,
                         check.names = FALSE, showProgress = FALSE),
       stringsAsFactors = FALSE, check.names = FALSE
     ))

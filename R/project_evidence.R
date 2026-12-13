@@ -8,12 +8,12 @@
 
 .pv_evidence <- function(data, level, protein, feature, sample, intensity,
                          method = c("sum", "mean"), source = "User-defined matrix",
-                         sample_info = NULL, q_column = "", threshold = .01) {
+                         sample_info = NULL, q_column = "", threshold = .01, collapse_equal = FALSE) {
   method <- match.arg(method)
   level <- match.arg(level, c("PSM", "Precursor", "Peptide", "Protein group"))
   if (!all(c(protein, feature, sample, intensity) %in% names(data)) ||
       length(unique(c(protein, sample, intensity))) != 3L) stop("Specify distinct protein, sample and intensity columns.")
-  if (level != "Protein group" && feature %in% c(protein, sample, intensity))
+  if (!length(feature) || (level != "Protein group" && any(feature %in% c(protein, sample, intensity))))
     stop("Select the original evidence ID.")
   keep <- rep(TRUE, nrow(data))
   if (nzchar(q_column)) {
@@ -25,10 +25,20 @@
   z <- data[keep, , drop = FALSE]
   p <- .pv_ids(z[[protein]], "protein ID")
   s <- .pv_ids(z[[sample]], "sample ID")
-  f <- .pv_ids(z[[feature]], "feature ID")
+  keys <- lapply(z[feature], .pv_ids, label = "feature ID")
+  f <- do.call(paste, c(unname(lapply(keys, function(k) paste0(nchar(k), ":", k))), sep = "|"))
   v <- z[[intensity]]
   if (!is.numeric(v) || any(is.infinite(v)) || any(v < 0, na.rm = TRUE) ||
       !any(is.finite(v))) stop("Use finite, non-negative linear intensities and NA for missing data.")
+  if (isTRUE(collapse_equal)) {
+    # A fragment report may repeat the same higher-level quantity per transition.
+    repeated <- duplicated(data.frame(s, f, p, v))
+    keep[which(keep)[repeated]] <- FALSE
+    p <- p[!repeated]
+    s <- s[!repeated]
+    f <- f[!repeated]
+    v <- v[!repeated]
+  }
   if (anyDuplicated(data.frame(s, f))) stop("Repeated sample/evidence pair. Resolve shared or duplicate evidence first.")
   tab <- stats::aggregate(list(value = v), list(protein = p, sample = s),
     function(a) if (all(is.na(a))) NA_real_ else if (method == "mean") mean(a, na.rm = TRUE) else sum(a, na.rm = TRUE))
@@ -38,9 +48,18 @@
     stop("Sample sheet must match retained sample IDs exactly.")
   params <- list(source = source, level = level, protein = protein, feature = feature,
                  sample = sample, intensity = intensity, method = method, q_column = q_column,
-                 threshold = threshold)
+                 threshold = threshold, collapse_equal = collapse_equal)
+  original <- colnames(x)
+  clean <- .protvis_clean_sample_name(original)
+  if (anyDuplicated(clean)) stop("Sample names collide after normalization.")
+  if (!is.null(sample_info)) {
+    sample_info <- sample_info[match(original, sample_info$sample_id), , drop = FALSE]
+    sample_info$sample_id <- clean
+  }
   object <- create_protvis_dataset(x, sample_info = sample_info, metadata = list(
-    source = source, raw_rows = nrow(data), retained_rows = nrow(z), data_level = level))
+    source = source, raw_rows = nrow(data), retained_rows = sum(keep), data_level = level))
+  if (ncol(object$expression_data) != length(original)) stop("Sample column conflicts with an ID field.")
+  object$metadata$sample_mapping <- data.frame(original = original, sample_id = colnames(object$expression_data))
   if (level != "Protein group")
     object <- register_protvis_assay(object, tolower(level), data, source)
   add_protvis_run(object, "evidence_import", method, parameters = params,
@@ -121,12 +140,15 @@
       if (input$level == "Native / wide protein matrix") return(NULL)
       cols <- names(raw())
       shiny::tagList(lapply(c("protein", "feature", "sample", "intensity", "q_column"), function(k)
-        shiny::selectInput(session$ns(k), k, if (k == "q_column") c("No q filter" = "", cols) else cols)),
+        shiny::selectInput(session$ns(k), k, if (k == "q_column") c("No q filter" = "", cols) else cols,
+                           multiple = k == "feature")),
+        shiny::checkboxInput(session$ns("collapse"), "Count identical repeated quantities once per sample and feature", FALSE),
+        shiny::helpText("Select multiple feature fields for a composite ID, e.g. modified sequence and charge. Conflicting quantities require review."),
         shiny::numericInput(session$ns("cutoff"), "Maximum q-value", .01, 0, 1),
         shiny::selectInput(session$ns("method"), "Protein aggregation", c("sum", "mean")))
     })
     settings <- shiny::reactive(list(input$file, input$samples, input$source, input$level,
-      input$protein, input$feature, input$sample, input$intensity, input$q_column, input$cutoff, input$method))
+      input$protein, input$feature, input$sample, input$intensity, input$q_column, input$cutoff, input$method, input$collapse))
     preview <- shiny::reactiveVal()
     shiny::observeEvent(settings(), preview(NULL), priority = 10)
     shiny::observeEvent(input$validate, .pv_try({
@@ -143,7 +165,7 @@
         }
         candidate
       } else .pv_evidence(raw(), input$level, input$protein, input$feature, input$sample,
-                          input$intensity, input$method, input$source, sheet, input$q_column, input$cutoff)
+                          input$intensity, input$method, input$source, sheet, input$q_column, input$cutoff, isTRUE(input$collapse))
       validate_protvis_dataset(d)
       report <- data.frame(filename = input$file$name, md5 = unname(tools::md5sum(input$file$datapath)),
         source = input$source, level = input$level, rows = d$metadata$raw_rows,

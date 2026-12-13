@@ -99,3 +99,28 @@ test_that("the data summary module records both source tables without replacing 
     expect_true(all(c("counts","curves","samples") %in% names(run$results$tables)))
   })
 })
+
+test_that("mapped tables preserve source, level and values across the seven source labels", {
+  sources <- setdiff(protvis_supported_sources()$source, "User-defined matrix")
+  for (src in sources) for (lev in c("PSM", "Precursor", "Peptide", "Protein group")) {
+    raw <- data.frame(protein = c("A","A","B"), file = c("r1","r2","r1"),
+                      key = c("x","x","y"), value = c(3,5,7))
+    d <- .pv_evidence(raw, lev, "protein", "key", "file", "value", source = src)
+    expect_identical(d$metadata$source, src)
+    expect_identical(d$metadata$data_level, lev)
+    expect_equal(unname(as.matrix(d$expression_data)), matrix(c(3,7,5,NA),2))
+  }
+})
+
+test_that("repeated fragment rows require explicit opt-in and conflicting quantities fail", {
+  raw <- data.frame(p = "A", run = "r", peptide = "PEP", charge = c(2,2,3), value = c(10,10,15))
+  mapped <- function(x, collapse) .pv_evidence(x, "Precursor", "p", c("peptide","charge"),
+    "run","value", collapse_equal = collapse)
+  expect_error(mapped(raw,FALSE), "Repeated")
+  d <- mapped(raw, TRUE)
+  expect_equal(d$expression_data$r, 25)
+  expect_equal(d$metadata$retained_rows, 2)
+  expect_identical(protvis_assay(d,"precursor"),raw)
+  raw$value[2] <- 11
+  expect_error(mapped(raw,TRUE), "Repeated")
+})
