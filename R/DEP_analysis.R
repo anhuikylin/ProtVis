@@ -551,7 +551,8 @@ DEP_analysis_ui <- function(id) {
 
 .protvis_dep_run_limma_archived <- function(
     matrix, group1_samples, group2_samples, group1, group2,
-    adjust_method = "BH", sort_by = "logFC", matrix_shift = TRUE) {
+    adjust_method = "BH", sort_by = "logFC", matrix_shift = TRUE,
+    publication_prior = FALSE) {
   x <- as.matrix(matrix[, c(group1_samples, group2_samples), drop = FALSE])
   storage.mode(x) <- "numeric"
 
@@ -585,6 +586,15 @@ DEP_analysis_ui <- function(id) {
   )
   out <- stats::na.omit(out)
   out <- tibble::rownames_to_column(out, "ID")
+  if (isTRUE(publication_prior)) {
+    # Preserve limma B. The archived table instead matches a fixed prior
+    # variance of 4 on the standardized coefficient, with prior odds 1:99.
+    ix <- match(out$ID, rownames(fit$coefficients))
+    df <- fit$df.total[ix]
+    ratio <- 1 + 4 / fit$stdev.unscaled[ix, 1]^2
+    out$B_fixed_prior <- log(1 / 99) - log(ratio) / 2 +
+      (1 + df) / 2 * log((out$t^2 + df) / (out$t^2 / ratio + df))
+  }
   out$FC <- 2 ^ out$logFC
   out$Group1 <- group1
   out$Group2 <- group2

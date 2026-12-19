@@ -94,7 +94,8 @@ Imports:
     ggraph,
     graphlayouts,
     httr,
-    rvest
+    rvest,
+    zip
 Remotes:
     anhuikylin/ProtVisDatabase,
     junjunlab/GseaVis,

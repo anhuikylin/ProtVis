@@ -1206,6 +1206,7 @@ app_ui <- function(request) {
         "Project",
         icon = bsicons::bs_icon("folder2-open"),
         bslib::nav_panel("Data input", .pv_import_ui("mapped_import")),
+        bslib::nav_panel("Publication reproduction", .pv_pub_ui("publication")),
         bslib::nav_panel("Pipeline and export", protvis_dataset_ui("pipeline")),
         bslib::nav_panel("Dataset explorer", .pv_explorer_ui("explorer")),
         bslib::nav_panel("Results & candidates", .pv_transfer_ui("transfer")),

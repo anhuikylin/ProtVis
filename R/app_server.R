@@ -8,6 +8,7 @@
 #' @export
 #'
 app_server <- function(input, output, session) {
+  .pv_pub_server("publication")
   shared_state <- reactiveValues(
     workdir = NULL,
     sample_info = NULL,

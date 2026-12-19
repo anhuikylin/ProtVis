@@ -1,5 +1,7 @@
 # ProtVis v1.0.1
 
+See [B73/Y12 publication reproduction](dev/publication/README.md) for the study profile and automated checks.
+
 [![](https://www.repostatus.org/badges/latest/active.svg)](https://www.repostatus.org/#active)
 [![](https://img.shields.io/badge/GitHub-ProtVis-blue.svg)](https://github.com/anhuikylin/ProtVis)
 [![](https://img.shields.io/badge/R-Shiny-orange.svg)](https://github.com/anhuikylin/ProtVis)
