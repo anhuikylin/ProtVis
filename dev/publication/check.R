@@ -81,6 +81,10 @@ local({
     compare(d[c("ranked","hits","leading_edge","ES")],a[i,c(4,6,7,8)])
     compare(d$NES,a[i,9],5.001e-5)
     compare(d$P,a[i,10],1e-12)
+    stopifnot(d$same_n > 0, d$same_n <= d$permutations, d$tail_count <= d$same_n)
+    compare(d$P_same,(1+d$tail_count)/(1+d$same_n),1e-12)
+    compare(d$P,d$P_same,1e-12)
+    compare(d$P_legacy,(1+d$tail_count)/(1+d$permutations),1e-12)
     e <- b[b[[1]]==term & label(b$Comparison)==key,]
     y <- align(h[h$stage==key & h$term==term,],e[["Protein ID"]])
     compare(y$rank,e$Rank,0)

@@ -85,16 +85,20 @@
     core <- if (es >= 0) pos <= peak else pos >= peak
     hits[[term]] <- data.frame(stage,term,ID=ids[pos],rank=pos,logFC=fc[pos],
       adjusted=dep$adj.P.Val[ix[rank[pos]]],leading_edge=core)
-    nes <- p <- NA_real_
+    nes <- p <- historical <- NA_real_
+    same_n <- tail_count <- NA_integer_
     if (permutations > 0) {
       null <- .pv_pub_null(weights,k,permutations)
       same <- if (es >= 0) null[null>=0] else null[null<0]
       if (length(same) && mean(same)!=0) nes <- es/abs(mean(same))
       tail_count <- if (es >= 0) sum(null>=es) else sum(null<=es)
-      p <- (1+tail_count)/(1+permutations)
+      same_n <- length(same)
+      if (same_n > 0L) p <- (1+tail_count)/(1+same_n)
+      historical <- (1+tail_count)/(1+permutations)
     }
     summary[[term]] <- data.frame(stage,term,ranked=n,hits=k,leading_edge=sum(core),
-                                  ES=es,NES=nes,P=p,permutations)
+                                  ES=es,NES=nes,P=p,permutations,same_n,tail_count,
+                                  P_same=p,P_legacy=historical)
   }
   list(summary=do.call(rbind,summary),hits=do.call(rbind,hits),curves=as.data.frame(curves))
 }
@@ -117,9 +121,11 @@
 #' @param background Enrichmentdb2.xlsx containing the KEGG mappings.
 #' @param membership Three-record GMT containing the study gene sets.
 #' @param permutations Random gene sets per term. Zero skips null estimation.
+#' @param legacy_p Select the archived all-draw denominator for P. Both columns are always exported.
 #' @return A list of numeric results and a ProtVis_dataset snapshot.
 #' @export
-protvis_reproduce <- function(maxquant, background, membership, permutations = 50000L) {
+protvis_reproduce <- function(maxquant, background, membership, permutations = 50000L, legacy_p = FALSE) {
+  stopifnot(is.logical(legacy_p),length(legacy_p)==1L,!is.na(legacy_p))
   if (!is.numeric(permutations) || length(permutations) != 1 || !is.finite(permutations) ||
       permutations < 0 || permutations > 50000 || permutations != floor(permutations))
     stop("permutations must be an integer between 0 and 50000.")
@@ -175,6 +181,9 @@ protvis_reproduce <- function(maxquant, background, membership, permutations = 5
                           .pv_pub_ora(down, bg, stage, "Y12"))
     if (startsWith(stage, "Shoot")) gsea[[stage]] <- .pv_pub_gsea(fit, sets, stage, permutations, s6[rownames(s6) %in% fit$ID, c(a,b), drop = FALSE])
   }
+  for (key in names(gsea)) {
+    if (legacy_p) gsea[[key]]$summary$P <- gsea[[key]]$summary$P_legacy
+  }
   pca <- lapply(c("Root", "Shoot"), function(tissue) {
     use <- startsWith(design$stage, tissue)
     .protvis_dimensionality_reduction(list(expression_data = s6[, use],
@@ -190,6 +199,7 @@ protvis_reproduce <- function(maxquant, background, membership, permutations = 5
        provenance = list(input_rows = nrow(raw), removed = parsed$removed_by_flag,
          post_knn_decoys = rownames(m)[!keep], seed = 12345L, permutation_seed = 42L,
          permutations = permutations, background_size = length(bg$genes),
+         p_method = if (legacy_p) "legacy_all" else "same_sign",
          gsea_engine = "R PCG64 XSL RR / Floyd", inputs = unname(tools::md5sum(c(maxquant, background, membership))),
          environment = utils::sessionInfo()))
 }
