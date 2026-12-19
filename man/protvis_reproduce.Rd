@@ -11,5 +11,5 @@ protvis_reproduce(maxquant, background, membership, permutations = 50000L)
 \item{permutations}{Number of random gene sets per term, from 0 to 50000. Zero skips null estimation.}
 }
 \description{Opt-in reconstruction of the published historical workflow from corrected reporter intensities. This does not change general analysis defaults.}
-\details{The historical workflow assigns a fixed baseline to missing groups. These contrasts do not estimate observed abundance ratios. The returned B column is the native limma result. B_fixed_prior uses the study script coefficient variance of 4 and prior probability of 0.01. The GSEA step requires Python with numpy and pandas. Set PROTVIS_PYTHON to select the interpreter. NES uses same-sign null scores. Nominal P uses the one-sided tail over all draws with seed 42.}
+\details{The historical workflow assigns a fixed baseline to missing groups. These contrasts do not estimate observed abundance ratios. The returned B column is the native limma result. B_fixed_prior uses the study script coefficient variance of 4 and prior probability of 0.01. GSEA ranking and PCG64 sampling run in R. NES uses same-sign null scores. Nominal P uses the one-sided tail over all draws with seed 42.}
 \value{A list containing a ProtVis_dataset snapshot, S4 to S9, sample information, PCA, enrichment and provenance.}

@@ -39,26 +39,64 @@
              proteins = vapply(hits[use], paste, "", collapse = "/"), row.names = NULL)
 }
 
+.pv_pub_null <- function(weights, k, draws) {
+  n <- length(weights)
+  next_sample <- .pv_positions(n,k,draws)
+  score <- function(pos) {
+    w <- weights[pos]
+    if (!sum(w)) stop("Zero total weight in sampled set.")
+    increment <- w/sum(w)
+    before <- (pos-seq_len(k))/(n-k)
+    after <- cumsum(increment)-before
+    high <- max(after)
+    low <- min(after-increment)
+    if (high >= -low) high else low
+  }
+  result <- numeric(draws)
+  for (start in seq.int(1L,draws,by=512L)) {
+    ix <- start:min(start+511L,draws)
+    result[ix] <- vapply(next_sample(length(ix)),score,0.0)
+  }
+  result
+}
+
 .pv_pub_gsea <- function(dep, sets, stage, permutations, matrix) {
-  script <- getOption("ProtVis.publication_worker",
-                      system.file("python", "publication_gsea.py", package = "ProtVis"))
-  python <- Sys.getenv("PROTVIS_PYTHON", if (.Platform$OS.type == "windows") "python" else "python3")
-  if (!nzchar(Sys.which(python)) || !file.exists(script))
-    stop("Install Python with numpy and pandas and configure PROTVIS_PYTHON.")
-  d <- tempfile("publication-")
-  dir.create(d)
-  on.exit(unlink(d, recursive = TRUE))
-  ix <- match(rownames(matrix), dep$ID)
-  stopifnot(ncol(matrix) == 6L, !anyNA(ix), nrow(matrix) == nrow(dep))
-  values <- data.frame(ID = rownames(matrix), matrix, adjusted = dep$adj.P.Val[ix])
-  utils::write.csv(values, file.path(d, "values.csv"), row.names = FALSE)
-  utils::write.csv(sets, file.path(d, "members.csv"), row.names = FALSE)
-  log <- system2(python, c(shQuote(script), shQuote(d), shQuote(stage), permutations),
-                 stdout = TRUE, stderr = TRUE)
-  if (!is.null(attr(log, "status"))) stop("GSEA worker failed. ", paste(utils::tail(log, 3), collapse = " "))
-  read <- function(name) utils::read.csv(file.path(d, paste0(name, ".csv")))
-  list(summary = read("summary"), hits = read("hits"), curves = read("curves"),
-       versions = readLines(file.path(d, "versions.txt"), warn = FALSE))
+  ix <- match(rownames(matrix),dep$ID)
+  stopifnot(ncol(matrix)==6L, !anyNA(ix), nrow(matrix)==nrow(dep))
+  # Preserve double precision addition order for tied three-sample means.
+  m <- matrix+1
+  fc <- (m[,1]+m[,2]+m[,3])/3 - (m[,4]+m[,5]+m[,6])/3
+  rank <- .pv_pub_order(fc)
+  ids <- rownames(matrix)[rank]
+  fc <- unname(fc[rank])
+  weights <- abs(fc)
+  n <- length(ids)
+  curves <- hits <- summary <- list()
+  for (term in unique(sets$term)) {
+    mask <- ids %in% sets$protein[sets$term==term]
+    pos <- which(mask)
+    k <- length(pos)
+    total <- sum(weights[pos])
+    if (!k || k==n || !total) stop("No informative ranked hits for ",term," in ",stage)
+    curve <- cumsum(ifelse(mask,weights/total,-1/(n-k)))
+    peak <- if (max(curve) >= -min(curve)) which.max(curve) else which.min(curve)
+    es <- curve[peak]
+    curves[[term]] <- curve
+    core <- if (es >= 0) pos <= peak else pos >= peak
+    hits[[term]] <- data.frame(stage,term,ID=ids[pos],rank=pos,logFC=fc[pos],
+      adjusted=dep$adj.P.Val[ix[rank[pos]]],leading_edge=core)
+    nes <- p <- NA_real_
+    if (permutations > 0) {
+      null <- .pv_pub_null(weights,k,permutations)
+      same <- if (es >= 0) null[null>=0] else null[null<0]
+      if (length(same) && mean(same)!=0) nes <- es/abs(mean(same))
+      tail_count <- if (es >= 0) sum(null>=es) else sum(null<=es)
+      p <- (1+tail_count)/(1+permutations)
+    }
+    summary[[term]] <- data.frame(stage,term,ranked=n,hits=k,leading_edge=sum(core),
+                                  ES=es,NES=nes,P=p,permutations)
+  }
+  list(summary=do.call(rbind,summary),hits=do.call(rbind,hits),curves=as.data.frame(curves))
 }
 
 .pv_pub_sets <- function(path) {
@@ -152,6 +190,6 @@ protvis_reproduce <- function(maxquant, background, membership, permutations = 5
        provenance = list(input_rows = nrow(raw), removed = parsed$removed_by_flag,
          post_knn_decoys = rownames(m)[!keep], seed = 12345L, permutation_seed = 42L,
          permutations = permutations, background_size = length(bg$genes),
-         python = gsea[[1]]$versions, inputs = unname(tools::md5sum(c(maxquant, background, membership))),
+         gsea_engine = "R PCG64 XSL RR / Floyd", inputs = unname(tools::md5sum(c(maxquant, background, membership))),
          environment = utils::sessionInfo()))
 }

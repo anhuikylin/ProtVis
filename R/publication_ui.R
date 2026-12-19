@@ -54,7 +54,7 @@
   saveRDS(x$dataset,file.path(d,"ProtVis_dataset.rds"))
   writeLines(c("Historical B73/Y12 reconstruction. Fixed baseline contrasts are not measured ratios.",
                "B is native limma. B_fixed_prior uses the publication script prior variance 4 for S8 only.",
-               "NES uses same-sign scores. P uses all draws (one-sided), NumPy seed 42 per test.",
+               "NES uses same-sign scores. P uses all draws (one-sided), R PCG64 seed 42 per test.",
                "Input MD5 order: MaxQuant, KEGG, membership.",utils::capture.output(print(x$provenance))),
              file.path(d,"README.txt"))
   grDevices::pdf(file.path(d,"Summary.pdf"), width=10,height=5)
@@ -69,7 +69,7 @@
     shiny::h2("B73 and Y12 seedling proteomes"),
     shiny::p("Reconstruct the five published comparisons from 30 corrected reporter channels. This run is isolated from the current project."),
     shiny::div(class="alert alert-warning",
-      "Historical baseline = 1. Single-group contrasts are not measured abundance ratios. Genotype and labeling system are confounded. B_fixed_prior reconstructs the table separately from limma B. GSEA uses NumPy seed 42 and all draws for nominal P."),
+      "Historical baseline = 1. Single-group contrasts are not measured abundance ratios. Genotype and labeling system are confounded. B_fixed_prior reconstructs the table separately from limma B. GSEA uses R PCG64 seed 42 and all draws for nominal P."),
     shiny::fluidRow(shiny::column(4,
       shiny::radioButtons(ns("source"),"Input",c("Study files"="study","Upload files"="upload"),
         selected=if(nzchar(Sys.getenv("PROTVIS_STUDY_DIR"))) "study" else "upload"),
