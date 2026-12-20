@@ -13,7 +13,7 @@ Open http://127.0.0.1:3857 for the first command. The second runs without a brow
 
 ## Test from the source root
 
-Keep inputs and reference beside the ProtVis directory (reference/Supplemental_Tables_final.xlsx), or set PROTVIS_STUDY_DIR and PROTVIS_REFERENCE (workbook path). Set PROTVIS_OUTPUT to a new ZIP path for repeated tests. Install testthat to exercise the Shiny module.
+Keep inputs and reference beside the ProtVis directory, or set PROTVIS_STUDY_DIR and PROTVIS_REFERENCE (workbook path). Set PROTVIS_OUTPUT to a new ZIP path for repeated tests. Install testthat to exercise the Shiny module.
 
     Rscript --vanilla dev/publication/e2e.R
     Rscript --vanilla dev/publication/check.R
@@ -25,4 +25,4 @@ The end-to-end script uses shiny::testServer to run the module, exercises missin
 * Maxquant_Export.xlsx contains corrected intensities from six batches, five channels each. Enrichmentdb2.xlsx supplies KEGG mappings. gsea_genesets_used.gmt supplies the complete map00940 set plus the two matched module lists for M00039 and M00137. These module hits originate from the study's earlier S13. They cannot independently validate the original annotation or the full background sizes.
 * The archived procedure retains one residual decoy through KNN before removing it. S7 uses unrounded imputed values. S6 centers four-decimal S5 per sample, shifts each protein by 5 plus the absolute minimum and restores S4 missing positions to 1. Single-group contrasts depend on this baseline. Genotype and labeling chemistry are confounded.
 * B_fixed_prior uses the final study script's variance 4 and prior probability 0.01. B preserves native limma estimates. Calls use adjusted P and logFC.
-* The R implementation recomputes logFC from S6 plus one in ID order, recreates the study’s descending quicksort tie order and resets the PCG64 stream (seed 42) for each test. NES uses the absolute mean of same-sign null scores. Nominal P uses the same-sign tail with a plus-one correction. P_legacy retains the all-draw calculation. Use legacy_p=TRUE for the historical table.
+* The R implementation recomputes logFC from S6 plus one in ID order, recreates the study’s descending quicksort tie order and resets the PCG64 stream (seed 42) for each test. NES uses the absolute mean of same-sign null scores. Nominal P uses the one-sided tail over all 50,000 draws with a plus-one correction.

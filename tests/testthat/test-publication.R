@@ -54,15 +54,3 @@ testthat::test_that("tie sorting preserves a descending permutation", {
     testthat::expect_equal(x[o],sort(x,decreasing=TRUE))
   }
 })
-testthat::test_that("conditional and archived tails use distinct denominators", {
-  d <- data.frame(ID=letters[1:10],adj.P.Val=0.01)
-  m <- cbind(matrix(10:1,10,3),matrix(0,10,3))
-  rownames(m) <- d$ID
-  sets <- data.frame(term="test",protein=c("a","b","c"))
-  for (sign in c(-1,1)) {
-    g <- .pv_pub_gsea(d,sets,"test",200L,sign*m)$summary
-    testthat::expect_equal(g$P,(1+g$tail_count)/(1+g$same_n))
-    testthat::expect_equal(g$P_legacy,(1+g$tail_count)/201)
-    testthat::expect_true(g$P > g$P_legacy)
-  }
-})

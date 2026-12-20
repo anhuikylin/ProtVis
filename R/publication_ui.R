@@ -54,7 +54,7 @@
   saveRDS(x$dataset,file.path(d,"ProtVis_dataset.rds"))
   writeLines(c("Historical B73/Y12 reconstruction. Fixed baseline contrasts are not measured ratios.",
                "B is native limma. B_fixed_prior uses the publication script prior variance 4 for S8 only.",
-               "NES uses same-sign scores. P defaults to the same-sign tail. P_legacy uses all draws. See p_method below.",
+               "NES uses same-sign scores. P uses all draws (one-sided), R PCG64 seed 42 per test.",
                "Input MD5 order: MaxQuant, KEGG, membership.",utils::capture.output(print(x$provenance))),
              file.path(d,"README.txt"))
   grDevices::pdf(file.path(d,"Summary.pdf"), width=10,height=5)
@@ -69,7 +69,7 @@
     shiny::h2("B73 and Y12 seedling proteomes"),
     shiny::p("Reconstruct the five published comparisons from 30 corrected reporter channels. This run is isolated from the current project."),
     shiny::div(class="alert alert-warning",
-      "Historical baseline = 1. Single-group contrasts are not measured abundance ratios. Genotype and labeling system are confounded. B_fixed_prior reconstructs the table separately from limma B. GSEA uses R PCG64 seed 42 and same-sign nominal P by default."),
+      "Historical baseline = 1. Single-group contrasts are not measured abundance ratios. Genotype and labeling system are confounded. B_fixed_prior reconstructs the table separately from limma B. GSEA uses R PCG64 seed 42 and all draws for nominal P."),
     shiny::fluidRow(shiny::column(4,
       shiny::radioButtons(ns("source"),"Input",c("Study files"="study","Upload files"="upload"),
         selected=if(nzchar(Sys.getenv("PROTVIS_STUDY_DIR"))) "study" else "upload"),
@@ -80,7 +80,6 @@
       shiny::conditionalPanel("input.source == 'study'",ns=ns,
         shiny::helpText("Uses the three files in PROTVIS_STUDY_DIR.")),
       shiny::checkboxInput(ns("nulls"),"Compute NES and P (50,000 permutations)",TRUE),
-      shiny::checkboxInput(ns("legacy"),"Use archived all-draw P for historical comparison",FALSE),
       shiny::actionButton(ns("run"),"Run reproduction",class="btn-primary"),
       shiny::textOutput(ns("status")),
       shiny::uiOutput(ns("save"))),
@@ -95,7 +94,7 @@
   shiny::moduleServer(id,function(input,output,session) {
     result <- shiny::reactiveVal(NULL)
     status <- shiny::reactiveVal("Ready")
-    shiny::observeEvent(list(input$source,input$mq,input$bg,input$sets,input$nulls,input$legacy),{
+    shiny::observeEvent(list(input$source,input$mq,input$bg,input$sets,input$nulls),{
       result(NULL)
       status("Ready")
     },ignoreInit=TRUE,priority=10)
@@ -109,7 +108,7 @@
         } else c(input$mq$datapath,input$bg$datapath,input$sets$datapath)
         if(length(paths)!=3L || !all(file.exists(paths))) stop("Provide all three input files.")
         x <- shiny::withProgress(message="Reconstructing proteomes and pathways",value=.3,
-          expr=protvis_reproduce(paths[1],paths[2],paths[3],if(isTRUE(input$nulls)) 50000L else 0L,legacy_p=isTRUE(input$legacy)))
+          expr=protvis_reproduce(paths[1],paths[2],paths[3],if(isTRUE(input$nulls)) 50000L else 0L))
         result(x)
         status(sprintf("Completed. %s proteins, %s comparisons, %s enriched categories.",
                        nrow(x$S6),nrow(x$S9),nrow(x$significant)))
