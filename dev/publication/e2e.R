@@ -17,6 +17,20 @@ shiny::testServer(.pv_pub_server, {
     stopifnot(!is.null(output$plot))
   }
   stopifnot(file.copy(output$download,target,overwrite=FALSE))
+  book <- Sys.getenv("PROTVIS_FIGURE_WORKBOOK")
+  session$setInputs(embed=TRUE)
+  expected <- c("Fig4C-H_QC.pdf","Fig5D_GSEA.csv","Fig5E_GSEA.pdf","Fig5F_GSEA.pdf",
+                "FigS2C_KEGG.pdf","FigS3_GSEA.pdf","Panels.txt")
+  if(nzchar(book)) {
+    session$setInputs(supplement=data.frame(name=basename(book),datapath=book,size=file.size(book)))
+    expected <- c(expected,"FigS4_pathway.pdf","FigS5_pathway.pdf","FigS6_p.csv",
+                  "FigS6_metabolites.pdf","Fig6_S7_traits.pdf","Traits_summary.csv")
+  }
+  cat(output$panel_status,"\n")
+  archive <- output$figures
+  stopifnot(all(expected %in% utils::unzip(archive,list=TRUE)$Name))
+  dest <- Sys.getenv("PROTVIS_FIGURE_OUTPUT")
+  if(nzchar(dest)) stopifnot(file.copy(archive,dest,overwrite=FALSE))
   session$setInputs(source="upload")
   stopifnot(is.null(result()))
 })

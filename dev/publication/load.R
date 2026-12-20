@@ -6,3 +6,6 @@ for (module in c("data_source_parsers", "protvis_import", "missing_value", "MaxQ
   source(file.path("R", paste0(module, ".R")), local = TRUE)
 }
 source("R/publication_ui.R", local = TRUE)
+source("R/publication_support.R",local=TRUE)
+for (module in c("project_abundance","publication_panels","publication_export"))
+  source(file.path("R",paste0(module,".R")),local=TRUE)

@@ -69,7 +69,7 @@
     shiny::h2("B73 and Y12 seedling proteomes"),
     shiny::p("Reconstruct the five published comparisons from 30 corrected reporter channels. This run is isolated from the current project."),
     shiny::div(class="alert alert-warning",
-      "Historical baseline = 1. Single-group contrasts are not measured abundance ratios. Genotype and labeling system are confounded. B_fixed_prior reconstructs the table separately from limma B. GSEA uses R PCG64 seed 42 and all draws for nominal P."),
+      "Historical baseline = 1. Single-group contrasts are not measured abundance ratios. Genotype and labeling system are confounded. B_fixed_prior reconstructs the table separately from limma B. GSEA uses R PCG64 seed 42 and all draws for historical P. Selecting the tail from the observed sign can inflate false positives. Use for historical comparison only."),
     shiny::fluidRow(shiny::column(4,
       shiny::radioButtons(ns("source"),"Input",c("Study files"="study","Upload files"="upload"),
         selected=if(nzchar(Sys.getenv("PROTVIS_STUDY_DIR"))) "study" else "upload"),
@@ -82,7 +82,14 @@
       shiny::checkboxInput(ns("nulls"),"Compute NES and P (50,000 permutations)",TRUE),
       shiny::actionButton(ns("run"),"Run reproduction",class="btn-primary"),
       shiny::textOutput(ns("status")),
-      shiny::uiOutput(ns("save"))),
+      shiny::uiOutput(ns("save")),
+      shiny::hr(),
+      shiny::h4("Figure export"),
+      shiny::helpText("Run the study for Figures 4, 5, S2 and S3. Optional study sheets add trait, pathway and metabolite plots, even without running the proteome workflow."),
+      shiny::fileInput(ns("supplement"),"Supplemental tables (optional .xlsx)",accept=".xlsx"),
+      shiny::checkboxInput(ns("embed"),"Include UMAP (4I)",TRUE),
+      shiny::textOutput(ns("panel_status")),
+      shiny::uiOutput(ns("panel_save"))),
       shiny::column(8,shiny::tableOutput(ns("counts")),
         shiny::radioButtons(ns("view"),NULL,c("Differential abundance"="counts","PCA"="pca",
           "Enrichment curves"="curves"),inline=TRUE),
@@ -114,6 +121,26 @@
                        nrow(x$S6),nrow(x$S9),nrow(x$significant)))
       },error=function(e) status(paste("Run failed.",conditionMessage(e))))
     })
+    extra <- shiny::reactive({
+      if (is.null(input$supplement)) return(NULL)
+      tryCatch(.pf_sheets(input$supplement$datapath),error=function(e) e)
+    })
+    output$panel_status <- shiny::renderText({
+      s <- extra()
+      if (inherits(s,"error")) return(paste("Workbook:",conditionMessage(s)))
+      panels <- c(if(!is.null(result())) "4, 5, S2, S3",intersect(c("S4","S5","S6"),names(s)),unique(s$stats$panel))
+      if (length(panels)) paste("Available:",paste(panels,collapse=", ")) else "No data selected."
+    })
+    output$panel_save <- shiny::renderUI({
+      shiny::req(!inherits(extra(),"error"),!is.null(result()) || !is.null(extra()))
+      shiny::downloadButton(session$ns("figures"),"Download figures + data")
+    })
+    output$figures <- shiny::downloadHandler("ProtVis_Figures.zip",function(file) {
+      s <- extra()
+      shiny::req(!inherits(s,"error"),!is.null(result()) || !is.null(s))
+      shiny::withProgress(message="Drawing panels and writing source tables",value=.3,
+        expr=.pf_zip(result(),file,s,isTRUE(input$embed)))
+    },contentType="application/zip")
     output$status <- shiny::renderText(status())
     output$counts <- shiny::renderTable({shiny::req(result());result()$S9},digits=0)
     output$scores <- shiny::renderTable({
