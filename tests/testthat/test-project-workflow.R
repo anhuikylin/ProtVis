@@ -125,7 +125,17 @@ test_that("repeated fragment rows require explicit opt-in and conflicting quanti
   expect_error(mapped(raw,TRUE), "Repeated")
 })
 
+test_that("the manuscript database works without the optional evidence catalog", {
+  missing <- tempfile()
+  catalog <- .pv_demo_catalog(missing, "0.1.4")
+  expect_identical(catalog$file, protvis_builtin_datasets()$file)
+  expect_false(any(catalog$mapped))
+  expect_true(all(grepl("ProtVisDatabase 0.1.4", catalog$citation, fixed = TRUE)))
+  expect_error(.pv_demo_catalog(missing, "0.1.5"), "Missing evidence catalog")
+})
+
 test_that("offline demo selection preserves source files and resets stale previews", {
+  skip_if(utils::packageVersion("ProtVisDatabase") < "0.1.5", "Mapped examples require 0.1.5")
   catalog <- .pv_demo_catalog()
   expect_equal(sum(catalog$mapped), 10)
   expect_equal(length(unique(catalog$file[catalog$mapped])), 7)

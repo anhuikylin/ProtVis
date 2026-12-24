@@ -2,7 +2,7 @@
 
 ## Offline examples
 
-Install ProtVisDatabase 0.1.5 or later. In **Project → Data input**, select **Data source**, **Built-in examples**, **Data level** and a file. **Load demo data** previews a validated protein matrix. **Start new project with preview** activates it. **Download example** returns the original input file. **Data provenance** shows the citation and source link. The import report also retains these details.
+ProtVisDatabase 0.1.4 provides the original protein tables. Install 0.1.5 or later for the additional mapped examples. In **Project → Data input**, select **Data source**, **Built-in examples**, **Data level** and a file. **Load demo data** previews a validated protein matrix. **Start new project with preview** activates it. **Download example** returns the original input file. **Data provenance** shows the citation and source link. The import report also retains these details.
 
 The seven MSstatsConvert inputs supply ten mapped examples. The eight existing protein tables include two OpenMS formats. Only available combinations appear. For other levels choose **Upload**. Run `Rscript dev/verify_source_levels.R` to check the installed examples offline.
 

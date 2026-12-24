@@ -1,6 +1,6 @@
 Package: ProtVis
 Title: ProtVis Shiny App
-Version: 1.0.1
+Version: 0.9.16
 Authors@R:
     person(given = "Fei",
            family = "Liang",
@@ -29,7 +29,7 @@ Imports:
     MsBackendMgf,
     NormalyzerDE,
     PCAtools,
-    ProtVisDatabase (>= 0.1.5),
+    ProtVisDatabase (>= 0.1.4),
     PSMatch,
     RColorBrewer,
     Rtsne,

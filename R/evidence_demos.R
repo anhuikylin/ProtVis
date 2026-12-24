@@ -1,14 +1,21 @@
-.pv_demo_catalog <- function() {
-  z <- utils::read.delim(.protvis_data_file("examples/evidence/catalog.tsv"),
-                         quote = "", comment.char = "", stringsAsFactors = FALSE)
-  z$path <- file.path("examples/evidence", z$file)
-  z$mapped <- TRUE
+.pv_demo_catalog <- function(
+    catalog_path = .protvis_data_file("examples/evidence/catalog.tsv", must_work = FALSE),
+    db_version = as.character(utils::packageVersion("ProtVisDatabase"))) {
   a <- protvis_builtin_datasets()
   legacy <- data.frame(source = a$source, level = "Protein group", file = a$file,
     protein = "", sample = "", feature = "", intensity = "", collapse = FALSE,
     md5 = "", reference = a$reference,
-    citation = paste("Liang F. ProtVisDatabase 0.1.5.", a$description),
+    citation = paste(paste0("Liang F. ProtVisDatabase ", db_version, "."), a$description),
     path = a$path, mapped = FALSE)
+  # ProtVisDatabase 0.1.4 ships the protein tables without the optional catalog.
+  if (!file.exists(catalog_path)) {
+    if (utils::compareVersion(db_version, "0.1.5") >= 0L)
+      stop("Missing evidence catalog. Reinstall ProtVisDatabase.")
+    return(legacy)
+  }
+  z <- utils::read.delim(catalog_path, quote = "", comment.char = "", stringsAsFactors = FALSE)
+  z$path <- file.path("examples/evidence", z$file)
+  z$mapped <- TRUE
   rbind(z, legacy)
 }
 

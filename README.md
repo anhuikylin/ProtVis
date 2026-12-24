@@ -1,4 +1,6 @@
-# ProtVis v1.0.1
+# ProtVis v0.9.16
+
+The manuscript reports R 4.5.3, ProtVis 0.9.16 and [ProtVisDatabase 0.1.4](https://github.com/anhuikylin/ProtVisDatabase/tree/1b253c5df6061bee46842ebbc9ddc7fabaa77f1c). The development branch also supports the additional mapped examples in ProtVisDatabase 0.1.5 and later.
 
 See [B73/Y12 publication reproduction](dev/publication/README.md) for the study profile, PDF and CSV export, and automated checks.
 
