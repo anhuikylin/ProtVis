@@ -27,7 +27,9 @@
       pdf("Fig4I_UMAP",7,4.7,.pf_scatter(coords,x$samples,c("UMAP 1","UMAP 2"),"4I   Sample structure"))
       notes <- c(notes,paste("UMAP on complete log2 S4 rows with positive row sums. Seed 10086. umap",utils::packageVersion("umap")))
     } else notes <- c(notes,"4I omitted. Enable UMAP and install the R package umap.")
-    pdf("Fig4J_Pearson",7.9,7.9,.pf_corr(x$S7))
+    csv("Fig4J_Pearson",.pf_corr_order(x$S7))
+    .pf_corr_pdf(file.path(d,"Fig4J_Pearson.pdf"),x$S7)
+    files <- c(files,"Fig4J_Pearson")
     for(tissue in c("Shoot","Root")) {
       id <- if(tissue=="Shoot") "5" else "S2"
       pca <- x$PCA[[tissue]]

@@ -250,6 +250,8 @@
 .pv_tables <- function(d,stage) {
   z <- d$analysis_results[[stage]]
   if (is.null(z)) return(list())
+  if (stage=="dimensionality_reduction" && .pv_example(d) && !is.null(z$correlation))
+    z$correlation <- .pf_corr_order(z$correlation)
   a <- switch(stage,
     dimensionality_reduction=c(list(PCA=z$scores,Variance=z$variance_explained,
       UMAP=z$embedding,Pearson=z$correlation),lapply(z$subsets,function(v) v$scores)),
@@ -470,10 +472,11 @@
       if (stage=="gsea" && !(input$table %||% "Scores") %in% c("Scores","Hits")) return("curves")
       NULL
     })
+    paper_corr <- function() identical(chart(),"correlation") && .pv_example(state$dataset)
     output$chart <- shiny::renderUI({
       if(length(chart())) shiny::tagList(
         shiny::downloadButton(session$ns("pdf"),"Download PDF"),
-        shiny::plotOutput(session$ns("plot"),height="360px"))
+        shiny::plotOutput(session$ns("plot"),height=if (paper_corr()) "540px" else "360px"))
     })
     draw <- function() {
       axes <- shiny::req(chart())
@@ -484,6 +487,7 @@
                           col="#a6d4cf",xlab="Sample index",ylab="Intensity")
         graphics::axis(1,at=seq_len(ncol(vals)),cex.axis=.7)
       } else if (identical(axes,"correlation")) {
+        if (paper_corr()) return(.pf_corr(a))
         graphics::image(a,zlim=c(-1,1),col=grDevices::hcl.colors(100,"Blue-Red 3"),
           main="Pearson correlation",xlab="Sample index",ylab="Sample index")
       } else if (identical(axes,"counts")) {
@@ -508,6 +512,7 @@
     }
     output$plot <- shiny::renderPlot(draw())
     output$pdf <- shiny::downloadHandler(function() filename(".pdf"),function(file) {
+      if (paper_corr()) return(.pf_corr_pdf(file,selected()))
       grDevices::pdf(file,width=8,height=5,useDingbats=FALSE)
       on.exit(grDevices::dev.off())
       draw()
@@ -566,7 +571,9 @@
         xlab=axes[1],ylab=axes[2],main=nm)
       graphics::legend("topright",levels(g),col=pal,pch=19,cex=.65)
     }
-    if (!is.null(q$correlation)) graphics::image(q$correlation,main="Pearson correlation",
+    if (!is.null(q$correlation) && .pv_example(d)) {
+      .pf_corr(q$correlation)
+    } else if (!is.null(q$correlation)) graphics::image(q$correlation,main="Pearson correlation",
       xlab="Sample index",ylab="Sample index",zlim=c(-1,1),col=grDevices::hcl.colors(100,"Blue-Red 3"))
     counts <- r$differential_analysis$counts
     if (nrow(as.data.frame(counts))) {

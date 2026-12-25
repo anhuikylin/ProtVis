@@ -46,3 +46,22 @@ testthat::test_that("menu pages share data and preserve independent enrichment r
    testthat::expect_null(s$dataset$analysis_results$network)
   })
 })
+
+testthat::test_that("Figure 4J aligns both axes without altering S7 or custom matrices", {
+  info <- .pv_pub_design()
+  ids <- info$sample_id
+  m <- matrix(seq_len(900),30,dimnames=list(ids,ids))
+  m <- m[30:1,c(2:30,1)]
+  expected <- ids[c(1,6,11,2,7,12,3,8,13,4,9,14,5,10,15,
+                    16,21,26,17,22,27,18,23,28,19,24,29,20,25,30)]
+  d <- list(metadata=list(reporter_example=TRUE),
+            analysis_results=list(dimensionality_reduction=list(correlation=m)))
+  testthat::expect_identical(.pv_node_tables(d,"dimensionality_reduction")$Pearson,
+                             m[expected,expected])
+  testthat::expect_identical(d$analysis_results$dimensionality_reduction$correlation,m)
+  d$metadata$reporter_example <- FALSE
+  testthat::expect_identical(.pv_node_tables(d,"dimensionality_reduction")$Pearson,m)
+  testthat::expect_error(.pf_corr_order(m[-1,-1]),"Figure 4J")
+  testthat::expect_identical(.pf_corr_colors(c(-.6,-.5,0,1)),
+                             c("#80B8CF","#80B8CF","#FFFFFF","#E19782"))
+})

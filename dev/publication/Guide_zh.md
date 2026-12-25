@@ -54,7 +54,7 @@ run_ProtVis()
 ## 4. 统计蛋白与检查样本
 
 - **Data summary → Protein counts & cumulative abundance**。选择 **Before imputation** 和 **Linear**，按 group 统计，最少检出 1 个重复，按 genotype 排序并选择 Observed mean。点击 Calculate，分别下载蛋白数量、累积丰度和 PDF，对应图 4C、4D。
-- **Data summary → Overview**。保留 **PCA subsets = Auto**，勾选 **Calculate UMAP**，点击 **Run PCA, UMAP and correlation**。依次查看 Pearson、Root、Shoot 和 UMAP。Pearson 矩阵应为 30 × 30。Root 的 PC1 和 PC2 方差解释率为 43.1% 和 12.6%，Shoot 为 47.2% 和 18.9%。分组织比例可在整套结果的 Figures.zip 中核对。
+- **Data summary → Overview**。保留 **PCA subsets = Auto**，勾选 **Calculate UMAP**，点击 **Run PCA, UMAP and correlation**。依次查看 Pearson、Root、Shoot 和 UMAP。选择 **Result → Pearson** 查看图 4J。30 × 30 矩阵按 B73、Y12 排列，各自先 Root 后 Shoot，同一时期的三个重复相邻。点击 **Download PDF** 或 **Download CSV** 导出。Figures.zip 中的 Fig4J_Pearson.csv 与热图顺序一致，S7.csv 保留原始顺序。色标范围为 −0.5 至 1.0，低于下限的数值在图中显示为最深蓝色，CSV 保留原值。Root 的 PC1 和 PC2 方差解释率为 43.1% 和 12.6%，Shoot 为 47.2% 和 18.9%。分组织比例可在整套结果的 Figures.zip 中核对。
 
 ## 5. 差异蛋白及富集分析
 

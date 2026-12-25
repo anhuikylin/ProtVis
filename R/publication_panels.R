@@ -269,12 +269,72 @@
   }
 }
 
+# Align the two axes by sample ID. Leave the source S7 assay untouched.
+.pf_corr_order <- function(m) {
+  design <- .pv_pub_design()
+  ids <- design$sample_id[order(match(design$group, unique(design$group)), design$replicate)]
+  if (!identical(dim(m), c(length(ids), length(ids))) ||
+      !setequal(rownames(m), ids) || !setequal(colnames(m), ids))
+    stop("Figure 4J requires one correlation per pair of reporter samples.")
+  m[ids, ids, drop = FALSE]
+}
+
+.pf_corr_colors <- function(r) {
+  # The paper scale saturates below -0.5. Never truncate the exported values.
+  ramp <- grDevices::colorRamp(c("#80B8CF","#B2DAE8","#FFFFFF","#FCE6D9",
+                                 "#F6CBBA","#E19782"))
+  rgb <- ramp(stats::approx(c(-.5,-.25,0,.375,.625,1),seq(0,1,length.out=6),
+                             xout=as.vector(r),rule=2)$y)
+  grDevices::rgb(rgb, maxColorValue=255)
+}
+
 .pf_corr <- function(m) {
-  n <- nrow(m)
-  graphics::par(mar=c(10,10,3,1))
-  graphics::image(1:n,1:n,t(m[n:1,]),zlim=c(-1,1),axes=FALSE,xlab="",ylab="",
-        col=grDevices::colorRampPalette(c("#2268A8","white","#AF2331"))(150),
-        main="4J   Pearson r   (-1 blue, 0 white, +1 red)")
-  graphics::axis(1,1:n,colnames(m),las=2,cex.axis=.74,tick=FALSE)
-  graphics::axis(2,1:n,rev(rownames(m)),las=2,cex.axis=.74,tick=FALSE)
+  m <- .pf_corr_order(m)
+  if (any(!is.finite(m))) stop("Figure 4J requires finite Pearson coefficients.")
+  old <- graphics::par(mar=rep(0,4), xaxs="i", yaxs="i", lend="butt", ljoin="mitre")
+  on.exit(graphics::par(old))
+  graphics::plot.new()
+  graphics::plot.window(c(0,772),c(680,0),asp=1)
+  scale <- min(graphics::par("pin") / c(772,680))
+  size <- scale * 72 / graphics::par("ps")
+  label <- function(x,y,s,bold=FALSE,pt=30)
+    graphics::text(x,y,s,cex=pt*size,font=if (bold) 2 else 1)
+  line <- function(x,y,x2,y2,col="black",w=3)
+    graphics::segments(x,y,x2,y2,col=col,lwd=w*scale*96)
+  # Three replicates per stage, with wider gaps at tissue/accession boundaries.
+  xs <- seq(95,737,length.out=31)
+  ys <- seq(105,576,length.out=31)
+  i <- row(m)
+  j <- col(m)
+  graphics::rect(xs[j],ys[i],xs[j+1],ys[i+1],col=.pf_corr_colors(m),border=NA)
+  cuts <- seq(3,27,3)
+  widths <- ifelse(cuts %in% c(9,15,24),8,3)
+  line(xs[cuts+1],105,xs[cuts+1],576,"white",widths)
+  line(95,ys[cuts+1],737,ys[cuts+1],"white",widths)
+  graphics::rect(95,105,737,576,border="black",lwd=3*scale*96)
+  accent <- c("#D98F7A","#7AB3CA")
+  graphics::rect(77,c(109,344),89,c(338,573),col=c("#FCE7DE","#E0F3F9"),
+                 border=accent,lwd=3*scale*96)
+  label(42,c(221,456),c("B73","Y12"),TRUE)
+  mid <- c(191,352,512,673)
+  line(mid,576,mid,586)
+  label(mid,605,rep(c("Root","Shoot"),2))
+  line(c(104,428),628,c(405,728),628,accent,5)
+  label(c(255,578),658,c("B73","Y12"))
+  label(38,48,"J",TRUE,40)
+  label(159,79,"Pearson r")
+  key <- seq(268,717,length.out=257)
+  graphics::rect(key[-257],69,key[-1]+.1,91,border=NA,
+                 col=.pf_corr_colors(seq(-.5,1,length.out=256)))
+  graphics::rect(268,69,717,91,border="#475569",lwd=3*scale*96)
+  at <- seq(268,717,length.out=4)
+  line(at,61,at,69)
+  label(at,40,c("-0.5","0.0","0.5","1.0"))
+}
+
+.pf_corr_pdf <- function(path, m) {
+  grDevices::pdf(path,width=66/25.4,height=66/25.4*680/772,
+                 pointsize=7,useDingbats=FALSE,title="Fig4J_Pearson")
+  on.exit(grDevices::dev.off())
+  .pf_corr(m)
 }
