@@ -26,6 +26,11 @@
     notes <- c(notes,"Cumulative abundance uses observed means by genotype. This curve differs from the manuscript panel D.")
     csv("Fig4C_counts",counts)
     csv("Fig4D_cumulative",curve)
+    per_sample <- protvis_cumulative_abundance(x$S4,x$samples,fields="sample_id")
+    csv("S4_individual_ranks",per_sample)
+    .pf_curve_pdf(file.path(d,"S4_by_sample.pdf"),.pv_sample_curves(per_sample,x$samples))
+    .pf_curve_pdf(file.path(d,"S4_by_accession.pdf"),curve)
+    files <- c(files,"S4_by_sample","S4_by_accession")
     for(k in c("samples","S4","S5","S6","S7","S9","ORA")) csv(k,x[[k]])
     pdf("Fig4C-H_QC",7.8,9.9,.pf_qc(x,counts,curve))
     if(include_umap && requireNamespace("umap",quietly=TRUE)) {

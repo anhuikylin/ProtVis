@@ -87,6 +87,44 @@ protvis_cumulative_abundance <- function(matrix, info, fields = "group",
                        colour = NULL) + theme)
 }
 
+# Digitized coordinates are reference data only. They contain no protein IDs.
+.pv_read_curve_reference <- function(path) {
+  a <- utils::read.csv(path, check.names=FALSE, stringsAsFactors=FALSE)
+  required <- c("Curve_ID","Accession","Line_Style","Rank","Cumulative_Abundance")
+  if (!all(required %in% names(a)) || !nrow(a) || anyDuplicated(names(a)))
+    stop("Expected columns: ",paste(required,collapse=", "))
+  a <- a[required]
+  if (anyNA(a) || !is.numeric(a$Rank) || !is.numeric(a$Cumulative_Abundance) ||
+      any(!is.finite(a$Rank) | a$Rank < 0 | a$Rank > 10000) ||
+      any(!is.finite(a$Cumulative_Abundance) | a$Cumulative_Abundance < 0 |
+          a$Cumulative_Abundance > 1) || !setequal(a$Accession,c("B73","Y12")) ||
+      any(a$Line_Style != ifelse(a$Accession=="B73","solid","dashed")))
+    stop("Check accession, line style, rank and cumulative fraction.")
+  ids <- unique(a$Curve_ID)
+  if (length(ids)!=30L || any(!nzchar(trimws(ids)))) stop("Expected 30 curve IDs.")
+  parts <- split(a,factor(a$Curve_ID, levels=ids))
+  good <- vapply(parts,function(p) length(unique(p$Accession))==1L && nrow(p)>1L &&
+    all(diff(p$Rank)>0) && all(diff(p$Cumulative_Abundance)>=0),logical(1))
+  if (!all(good) || sum(vapply(parts,function(p) p$Accession[1]=="B73",logical(1)))!=15)
+    stop("Expected 15 monotone paths per accession, with increasing ranks.")
+  coords <- lapply(parts,function(p) list(p$Accession[1],p$Rank,p$Cumulative_Abundance))
+  first <- vapply(coords,function(p) which(vapply(coords,identical,logical(1),p))[1],integer(1))
+  audit <- do.call(rbind,lapply(seq_along(parts),function(i) {
+    p <- parts[[i]]
+    y <- stats::approx(p$Rank,p$Cumulative_Abundance,xout=c(1000,2000))$y
+    data.frame(Curve_ID=ids[i],Accession=p$Accession[1],First_matching_ID=ids[first[i]],
+               Points=nrow(p),End_rank=max(p$Rank),Rank_1000=y[1],Rank_2000=y[2])
+  }))
+  list(data=data.frame(group=a$Accession,curve=a$Curve_ID,rank=a$Rank,
+       cumulative=a$Cumulative_Abundance),audit=audit,distinct=length(unique(first)))
+}
+
+.pv_sample_curves <- function(curves,info) {
+  curves$curve <- curves$group
+  curves$group <- info$genotype[match(curves$curve,info$sample_id)]
+  curves
+}
+
 .pv_abundance_ui <- function(id) {
   ns <- shiny::NS(id)
   bslib::layout_sidebar(sidebar = bslib::sidebar(width = 340,
@@ -114,7 +152,16 @@ protvis_cumulative_abundance <- function(matrix, info, fields = "group",
         shiny::textOutput(ns("curve_note")),
         shiny::plotOutput(ns("curves"),height="420px"),
         shiny::tableOutput(ns("shares")),
-        shiny::downloadButton(ns("curves_csv"), "Ranked proteins"))),
+        shiny::downloadButton(ns("curves_csv"), "Ranked proteins"),
+        shiny::downloadButton(ns("curve_pdf"), "Calculated PDF"),
+        shiny::tags$details(
+          shiny::tags$summary("Figure 4D reference · PDF coordinates"),
+          shiny::fileInput(ns("reference"),"Import extracted curve CSV",accept=".csv"),
+          shiny::textOutput(ns("reference_note")),
+          shiny::conditionalPanel("output.reference_note",ns=ns,
+            shiny::plotOutput(ns("reference_plot"),height="420px"),
+            shiny::downloadButton(ns("reference_pdf"),"Reference PDF"),
+            shiny::downloadButton(ns("reference_audit"),"Path audit"))))),
     shiny::downloadButton(ns("pdf"), "Export plots (PDF)"))
 }
 
@@ -191,7 +238,9 @@ protvis_cumulative_abundance <- function(matrix, info, fields = "group",
       example <- .pv_example(d) && identical(input$source,"Before imputation")
       panel <- if (example && identical(input$fields,"group") && isTRUE(input$identified) &&
                    statistic=="minimum" && input$minimum==1) .pf_count_data(counts)
-      paired <- example && !is.null(curves) && identical(input$pool,"genotype")
+      per_sample <- example && !is.null(curves) && identical(input$pool,"sample_id")
+      paired <- per_sample || (example && !is.null(curves) && identical(input$pool,"genotype"))
+      display <- if (per_sample) .pv_sample_curves(curves,info) else curves
       plots <- .pv_abundance_plots(counts, curves, label)
       if (is.null(curves)) plots$curves <- NULL
       if (identical(input$source, "Active matrix")) {
@@ -200,7 +249,7 @@ protvis_cumulative_abundance <- function(matrix, info, fields = "group",
             list(counts = counts, curves = curves, samples = samples)))
       }
       result(list(samples = samples, counts = counts, curves = curves, plots = plots,
-        panel = panel, paired = paired, inputs = inputs(),
+        panel = panel, paired = paired, display = display, inputs = inputs(),
         origin = paste(params$source, params$object, params$stage, label, statistic, input$scale, input$agg,
           if (input$source != "Active matrix") "Read-only preview" else "Saved run", sep = " · ")))
     }))
@@ -210,7 +259,7 @@ protvis_cumulative_abundance <- function(matrix, info, fields = "group",
       output[[key]] <- shiny::renderPlot({
         z <- shiny::req(result())
         if (key=="counts" && !is.null(z$panel)) .pf_count_panel(z$panel)
-        else if (key=="curves" && z$paired) .pf_curve_panel(z$curves)
+        else if (key=="curves" && z$paired) .pf_curve_panel(z$display)
         else print(shiny::req(z$plots[[key]]))
       })
       output[[paste0(key, "_csv")]] <- shiny::downloadHandler(
@@ -219,7 +268,7 @@ protvis_cumulative_abundance <- function(matrix, info, fields = "group",
     output$curve_note <- shiny::renderText({
       z <- shiny::req(result())
       if (is.null(z$curves)) "Choose Linear or Unshifted log2 and calculate again."
-      else if (z$paired) "Calculated from reporter intensities. This curve differs from manuscript Figure 4D."
+      else if (z$paired) "Calculated from reporter intensities. Use Rank by = sample_id for individual curves or genotype for pooled curves. Neither reproduces the historical PDF paths."
     })
     output$shares <- shiny::renderTable({
       curves <- shiny::req(result()$curves)
@@ -228,6 +277,27 @@ protvis_cumulative_abundance <- function(matrix, info, fields = "group",
         data.frame(Group=z$group[1], Proteins_50=ranks[1], Proteins_80=ranks[2], Proteins_90=ranks[3])
       }))
     },digits=0)
+    reference <- shiny::reactive({
+      upload <- shiny::req(input$reference)
+      tryCatch(.pv_read_curve_reference(upload$datapath),
+               error=function(e) shiny::validate(shiny::need(FALSE,conditionMessage(e))))
+    })
+    output$reference_note <- shiny::renderText({
+      a <- reference()
+      sprintf("PDF coordinates only. %d paths, %d distinct coordinate sequences. No sample or protein IDs. Excluded from analysis and ranked tables.",
+              nrow(a$audit),a$distinct)
+    })
+    output$reference_plot <- shiny::renderPlot(.pf_curve_panel(reference()$data,reference=TRUE))
+    output$reference_pdf <- shiny::downloadHandler(function() "Fig4D_reference.pdf",
+      function(file) .pf_curve_pdf(file,reference()$data,reference=TRUE))
+    output$reference_audit <- shiny::downloadHandler(function() "Fig4D_path_audit.csv",
+      function(file) utils::write.csv(reference()$audit,file,row.names=FALSE))
+    output$curve_pdf <- shiny::downloadHandler(function() "cumulative_abundance.pdf",function(file) {
+      z <- shiny::req(result())
+      shiny::req(z$curves)
+      if (z$paired) return(.pf_curve_pdf(file,z$display))
+      ggplot2::ggsave(file,z$plots$curves,device="pdf",width=160,height=95,units="mm")
+    })
     output$count_pdf <- shiny::downloadHandler(function() "protein_counts.pdf",function(file) {
       z <- shiny::req(result())
       if (!is.null(z$panel)) return(.pf_abundance_pdf(file,z$panel))
@@ -238,7 +308,7 @@ protvis_cumulative_abundance <- function(matrix, info, fields = "group",
     output$pdf <- shiny::downloadHandler(function() "protein_abundance.pdf", function(file) {
       z <- shiny::req(result())
       if (!is.null(z$panel) && (z$paired || is.null(z$curves)))
-        return(.pf_abundance_pdf(file,z$panel,z$curves))
+        return(.pf_abundance_pdf(file,z$panel,z$display))
       plots <- z$plots
       if (capabilities("cairo")) grDevices::cairo_pdf(file, width = 160/25.4, height = 85/25.4)
       else grDevices::pdf(file, width = 160/25.4, height = 85/25.4, useDingbats = FALSE)

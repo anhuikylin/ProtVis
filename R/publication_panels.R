@@ -286,7 +286,14 @@
   text(x(upper/2),3,"Identified protein number",align=.5)
 }
 
-.pf_curve_panel <- function(curves) {
+.pf_curve_pdf <- function(file,curves,reference=FALSE) {
+  grDevices::pdf(file,width=66.5/25.4,height=43/25.4,pointsize=7,useDingbats=FALSE,
+    title=if (reference) "Figure 4D - reference from PDF coordinates" else "Calculated abundance")
+  on.exit(grDevices::dev.off())
+  .pf_curve_panel(curves,reference)
+}
+
+.pf_curve_panel <- function(curves,reference=FALSE) {
   old <- graphics::par(mar=rep(0,4),xaxs="i",yaxs="i",lend="butt")
   on.exit(graphics::par(old))
   graphics::plot.new()
@@ -294,7 +301,10 @@
   scale <- min(graphics::par("pin")*25.4/c(66.5,43))
   txt <- function(x,y,s,adj=.5,rot=0,pt=7,font=1)
     graphics::text(x,y,s,adj=c(adj,.5),srt=rot,cex=scale*pt/graphics::par("ps"),font=font)
-  txt(36.7,40,"Cumulative abundance",font=2)
+  if (reference) {
+    txt(2.5,40,"D",pt=10,font=2)
+    txt(36.7,40,"PDF reference",pt=6)
+  } else txt(36.7,40,if (is.null(curves$curve)) "By accession" else "By sample",font=2)
   x <- function(v) 12.7+48*v/max(10000,max(curves$rank))
   y <- function(v) 10.2+25*v
   graphics::rect(11,9,62.5,36.5,lwd=.75*scale)
@@ -310,10 +320,13 @@
   for (i in 1:2) {
     key <- c("B73","Y12")[i]
     z <- curves[curves$group==key,]
-    col <- c("#BD6D55","#57668B")[i]
-    graphics::lines(x(z$rank),y(z$cumulative),col=col,lty=i,lwd=scale)
-    graphics::segments(39,23-3*i,45,23-3*i,col=col,lty=i,lwd=scale)
-    txt(46.5,23-3*i,key,0)
+    col <- c("#D55740","#455C91")[i]
+    paths <- if (is.null(z$curve)) list(z) else split(z,z$curve)
+    ink <- if (length(paths)>1) grDevices::adjustcolor(col,alpha.f=.13) else col
+    for (path in paths) graphics::lines(x(path$rank),y(path$cumulative),
+      col=ink,lty=if (i==1) 1 else "43",lwd=.76*scale)
+    graphics::segments(39,19-3*i,45,19-3*i,col=col,lty=i,lwd=scale)
+    txt(46.5,19-3*i,key,0)
   }
 }
 

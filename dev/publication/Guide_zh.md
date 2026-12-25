@@ -54,7 +54,9 @@ run_ProtVis()
 ## 4. 统计蛋白与检查样本
 
 - **Data summary → Protein abundance → Protein counts**。在完成 Within-group Processing 后，选择 Before imputation、Count by = group、Detected in at least N replicates，N = 1。取消 Treat zero as missing，勾选 Input represents identification evidence。点击 Calculate。图 4C 统计每组至少一个重复中有定量值的唯一蛋白，分组顺序为 Root VE、V1–V2、V4，Shoot VE–V2、V4–V8。B73 为 9761、9760、9760、9761、9760，Y12 为 8861、8865、8836、8850、8820。点击 Download PDF 下载单图，Count table 下载组统计。
-- **Cumulative abundance**。选择 Linear、Rank by = genotype 和 Observed mean，重新计算后可查看按平均丰度排序的累积曲线及达到 50%、80%、90% 总信号所需的蛋白数。现有报告离子矩阵算出的曲线与论文图 4D 不一致，尚需核对原图使用的丰度数据。
+- **Data summary → Protein abundance → Cumulative abundance**。选择 Before imputation 和 Linear。若 Rank by 选择 genotype、Across samples 选择 Observed mean，软件对每个蛋白在同一材料有观测值的样本中取算术平均，排除无正丰度的蛋白，再按均值从高到低计算累积占比。点击 Calculate，B73 和 Y12 分别保留 9,762 和 8,866 个蛋白，前 1,000 个蛋白分别占 13.80% 和 13.86%。若 Rank by 选择 sample_id，点击 Calculate 后得到 30 条按样本独立排序的曲线。点击 Calculated PDF 或 Ranked proteins 导出当前计算。批量导出中的 S4_by_accession.pdf 和 S4_by_sample.pdf 分别对应这两种口径。
+- **核对历史图 4D**。在同一页展开 Figure 4D reference · PDF coordinates，上传本地验证包中的 `Figure4D_extracted_30curves_from_origPDF.csv`，点击 Reference PDF 重绘，点击 Path audit 下载核对表。First_matching_ID 是与该曲线坐标完全一致的第一条曲线编号。历史文件的 30 条路径仅有 6 组不同的坐标，每组重复 5 次。坐标没有样本名或蛋白 ID，Rank 为反演的近似值，指定排名处的占比由线性插值得到。参考图独立于当前矩阵，不参与统计和批量分析导出。
+- **解释限制**。历史路径前 1,000 位约占 74.1%–82.6%，S4 按样本计算为 16.2%–30.2%。如采用 S4 结果投稿，请同步修改图注、方法和关于少数蛋白占主要信号的结论。若要验证原图，需找回原始丰度列、过滤规则及样本映射。
 - **Data summary → Overview**。保留 **PCA subsets = Auto**，勾选 **Calculate UMAP**，点击 **Run PCA, UMAP and correlation**。依次查看 Pearson、Root、Shoot 和 UMAP。选择 **Result → Pearson** 查看图 4J。30 × 30 矩阵按 B73、Y12 排列，各自先 Root 后 Shoot，同一时期的三个重复相邻。点击 **Download PDF** 或 **Download CSV** 导出。Figures.zip 中的 Fig4J_Pearson.csv 与热图顺序一致，S7.csv 保留原始顺序。色标范围为 −0.5 至 1.0，低于下限的数值在图中显示为最深蓝色，CSV 保留原值。Root 的 PC1 和 PC2 方差解释率为 43.1% 和 12.6%，Shoot 为 47.2% 和 18.9%。分组织比例可在整套结果的 Figures.zip 中核对。
 
 ## 5. 差异蛋白及富集分析

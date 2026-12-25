@@ -194,3 +194,34 @@ test_that("Protein counts use the pre-imputation matrix after normalization", {
     expect_equal(result()$panel$Identified_Proteins[6],2)
   })
 })
+
+test_that("PDF path duplicates are detected without creating sample identifiers", {
+  file <- tempfile(fileext=".csv")
+  path <- data.frame(Curve_ID=rep(1:30,each=3),
+    Accession=rep(c("B73","Y12"),each=45), Line_Style=rep(c("solid","dashed"),each=45),
+    Rank=rep(c(0,1000,2000),30),
+    Cumulative_Abundance=rep(c(0,.5,1,0,.6,1,0,.7,1),10))
+  utils::write.csv(path,file,row.names=FALSE)
+  ref <- .pv_read_curve_reference(file)
+  expect_equal(ref$distinct,6L)
+  expect_equal(nrow(ref$audit),30L)
+  expect_equal(ref$audit$First_matching_ID[4],1)
+  expect_equal(ref$audit$Rank_1000[3],.7)
+  expect_false(any(c("protein_id","sample_id") %in% names(ref$data)))
+  path$Rank[3] <- 500
+  utils::write.csv(path,file,row.names=FALSE)
+  expect_error(.pv_read_curve_reference(file),"monotone")
+  utils::write.csv(path[-(1:3),],file,row.names=FALSE)
+  expect_error(.pv_read_curve_reference(file),"30 curve")
+  unlink(file)
+})
+
+test_that("sample traces retain separate ranks inside an accession", {
+  x <- matrix(1:6,3,dimnames=list(letters[1:3],c("s2","s1")))
+  info <- data.frame(sample_id=c("s1","s2"),genotype=c("B73","B73"))
+  tab <- protvis_cumulative_abundance(x,info,"sample_id")
+  z <- .pv_sample_curves(tab,info)
+  expect_equal(unique(z$group),"B73")
+  expect_identical(z$curve,tab$group)
+  expect_equal(z$cumulative[z$rank==3],c(1,1))
+})
