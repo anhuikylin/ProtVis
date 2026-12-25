@@ -554,8 +554,8 @@ data_imputation_server <- function(id, shared_state) {
         base::rownames(result) <- id_col
       }
 
-      if (.pv_example(rv$loaded)) return(.pv_reporter_imputation(as.matrix(result)))
-      list(matrix = result)
+      if (.pv_example(rv$loaded) || .pv_example(shared_state$dataset)) return(.pv_reporter_imputation(as.matrix(result)))
+      if (!is.null(rownames(result)) && any(startsWith(rownames(result), "REV__"))) result <- result[!startsWith(rownames(result), "REV__"), , drop = FALSE]; list(matrix = result, details = list(correlation = suppressWarnings(stats::cor(as.matrix(result), use = "pairwise.complete.obs"))))
     })
     imputed_data <- shiny::reactive(imputation_run()$matrix)
 
@@ -595,7 +595,7 @@ data_imputation_server <- function(id, shared_state) {
         )
       }
       dataset <- .protvis_update_expression(dataset, imputed_df)
-      if (.pv_example(dataset)) dataset$analysis_results$imputation <- imputation_run()$details
+      # Details (correlation, excluded) are merged after .protvis_store_preprocessing_result()
       dataset <- .protvis_new_analysis_dataset(
         dataset, "imputation", list(
           method = input$choice_method,
@@ -611,7 +611,7 @@ data_imputation_server <- function(id, shared_state) {
         dataset,
         stage = "imputation",
         method = input$choice_method
-      )
+      ); imp_details <- imputation_run()$details; if (is.list(imp_details) && length(imp_details) > 0) dataset$analysis_results$imputation <- utils::modifyList(if (is.list(dataset$analysis_results$imputation)) dataset$analysis_results$imputation else list(), imp_details)
       dataset <- .protvis_append_process(
         dataset, "imputation", status = "success",
         parameters = list(
