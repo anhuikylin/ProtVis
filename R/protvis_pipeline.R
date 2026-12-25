@@ -774,9 +774,24 @@ resume_protvis_pipeline <- function(dataset_or_directory, stages = NULL,
   } else {
     current <- restore_protvis_checkpoint(dataset_or_directory)
   }
-  if (!length(params)) params <- .pv_saved_params(current)
-  failed <- .protvis_last_failed_stage(current)
-  from_stage <- from_stage %||% failed
+  if (!length(params)) {
+    params <- .pv_saved_params(current)
+    if (.pv_example(current) && identical(params$normalization$method, "auto"))
+      params$normalization <- list()
+  }
+  if (is.null(from_stage) && is.null(stages)) {
+    status <- protvis_workflow_status(current)
+    stages <- status$stage[status$status != "complete"]
+    if (!length(stages)) return(current)
+    from_stage <- stages[[1L]]
+    # Do not impute or transform the output of a later preprocessing step.
+    if (from_stage %in% protvis_stage_order()[1:4] &&
+        any(nzchar(status$last_run[status$stage %in% .pv_affected(from_stage)]))) {
+      current <- .pv_parent(current, from_stage, checkpoint_dir)
+    }
+  } else {
+    from_stage <- from_stage %||% .protvis_last_failed_stage(current)
+  }
   if (is.null(from_stage)) from_stage <- .protvis_next_stage(
     .protvis_last_success_stage(current)
   )
@@ -788,7 +803,9 @@ resume_protvis_pipeline <- function(dataset_or_directory, stages = NULL,
     ]
   } else {
     stages <- vapply(stages, normalise_protvis_stage, character(1))
-    stages <- stages[match(from_stage, stages):length(stages)]
+    start <- match(from_stage, stages)
+    if (is.na(start)) stop("Resume stage is absent from the requested stages.")
+    stages <- stages[seq.int(start, length(stages))]
   }
   directory <- checkpoint_dir %||% current$checkpoint_info$directory %||%
     current$metadata$checkpoint_dir

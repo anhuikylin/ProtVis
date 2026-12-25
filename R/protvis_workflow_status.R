@@ -87,5 +87,15 @@ protvis_workflow_status <- function(dataset) {
       stringsAsFactors = FALSE
     )
   })
-  do.call(rbind, rows)
+  out <- do.call(rbind, rows)
+  # Older projects may have recorded success after an invalidated input.
+  for (i in seq_along(stages)) {
+    parents <- match(deps[[stages[i]]], stages)
+    if (out$status[i] == "complete" &&
+        any(out$status[parents] %in% c("failed", "invalidated"))) {
+      out$status[i] <- "invalidated"
+      out$reason[i] <- paste("Rerun", out$depends_on[i], "first.")
+    }
+  }
+  out
 }

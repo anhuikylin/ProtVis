@@ -16,8 +16,14 @@
 }
 
 .pv_snapshot <- function(object, directory, stage) {
-  if (stage %in% protvis_stage_order() && length(object$checkpoint_info$lineage))
+  # Advanced preprocessing modules save their successful runs here.
+  if (stage %in% protvis_stage_order()[1:4]) {
+    object <- protvis_invalidate_downstream(object, stage, include_stage = FALSE)
+    object <- .protvis_mark_stage_complete(object, stage)
+    object$checkpoint_info$lineage[[stage]] <- NULL
+  } else if (stage %in% protvis_stage_order() && length(object$checkpoint_info$lineage)) {
     object$checkpoint_info$lineage[.pv_affected(stage)] <- NULL
+  }
   if (!length(object$metadata$project_key))
     object$metadata$project_key <- basename(tempfile("pv-"))
   path <- save_protvis_checkpoint(object, directory, stage)

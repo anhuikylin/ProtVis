@@ -270,9 +270,16 @@ data_imputation_server <- function(id, shared_state) {
                                "load_data"), add = TRUE)
       if (inherits(shared_state$dataset, "ProtVis_dataset")) {
         rv$sample_info <- shared_state$dataset$sample_info
-        rv$expression_matrix <- clean_missing_sentinels(
-          protvis_expression_matrix(shared_state$dataset)
-        )
+        rv$loaded <- shared_state$dataset
+        rv$expression_matrix <- if (.pv_example(rv$loaded)) {
+          if (!identical(rv$loaded$checkpoint_info$stage, "transformation")) {
+            rv$load_success <- FALSE
+            rv$expression_matrix <- NULL
+            shiny::showNotification("Run Transformation or use Run Imputation above.", type = "warning")
+            return(invisible(NULL))
+          }
+          protvis_expression_matrix(rv$loaded)
+        } else clean_missing_sentinels(protvis_expression_matrix(rv$loaded))
         rv$load_success <- TRUE
         shiny::showNotification(
           "✅ ProtVis_dataset loaded successfully.", type = "message"
@@ -458,7 +465,12 @@ data_imputation_server <- function(id, shared_state) {
       )
     })
 
-    imputed_data <- shiny::eventReactive(input$run_impute, {
+    imputation_run <- shiny::eventReactive(input$run_impute, {
+      if ((.pv_example(rv$loaded) || .pv_example(shared_state$dataset)) &&
+          !identical(rv$loaded, shared_state$dataset)) {
+        shiny::showNotification("Reload the transformed data.", type = "warning")
+        shiny::req(FALSE)
+      }
       prep <- prepare_imputation_data()
       df_num <- prep$data
       id_col <- prep$id
@@ -542,8 +554,10 @@ data_imputation_server <- function(id, shared_state) {
         base::rownames(result) <- id_col
       }
 
-      result
+      if (.pv_example(rv$loaded)) return(.pv_reporter_imputation(as.matrix(result)))
+      list(matrix = result)
     })
+    imputed_data <- shiny::reactive(imputation_run()$matrix)
 
     output$imputedData <- DT::renderDT({
       shiny::req(imputed_data())
@@ -581,6 +595,7 @@ data_imputation_server <- function(id, shared_state) {
         )
       }
       dataset <- .protvis_update_expression(dataset, imputed_df)
+      if (.pv_example(dataset)) dataset$analysis_results$imputation <- imputation_run()$details
       dataset <- .protvis_new_analysis_dataset(
         dataset, "imputation", list(
           method = input$choice_method,

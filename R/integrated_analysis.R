@@ -50,6 +50,23 @@
   .protvis_update_expression(d,data.frame(ID=rownames(m),m,check.names=FALSE))
 }
 
+.pv_reporter_imputation <- function(full) {
+  keep <- !startsWith(rownames(full), "REV__")
+  m <- full[keep, , drop = FALSE]
+  list(matrix = round(m, 4),
+       details = list(correlation = stats::cor(m), excluded = rownames(full)[!keep]))
+}
+
+.pv_reporter_normalize <- function(m, r) {
+  raw <- r$noise_correction$corrected
+  if (is.null(r$imputation$correlation) || is.null(raw) ||
+      !identical(dimnames(m), dimnames(raw))) stop("Run correction and imputation first.")
+  y <- sweep(m, 2, apply(m, 2, stats::median))
+  y <- y + abs(apply(y, 1, min)) + 5
+  y[is.na(raw)] <- 1
+  round(y * 1e4) / 1e4
+}
+
 .pv_stage <- function(d,stage,p) {
   example <- .pv_example(d)
   info <- d$sample_info
@@ -77,20 +94,13 @@
   if (stage=="imputation" && example) {
     if (is.null(r$transformation$observed)) stop("Run log2 transformation before imputation.")
     d <- .protvis_imputation(d,p)
-    full <- as.matrix(d$expression_data)
-    keep <- !startsWith(rownames(full),"REV__")
-    m <- full[keep,,drop=FALSE]
-    d <- .pv_set_matrix(d,round(m,4))
-    d$analysis_results[[stage]] <- list(correlation=stats::cor(m),excluded=rownames(full)[!keep])
+    imputed <- .pv_reporter_imputation(as.matrix(d$expression_data))
+    d <- .pv_set_matrix(d, imputed$matrix)
+    d$analysis_results[[stage]] <- imputed$details
     return(d)
   }
   if (stage=="normalization" && identical(p$method,"median_shift_baseline")) {
-    raw <- r$noise_correction$corrected
-    if (is.null(r$imputation$correlation) || is.null(raw) || !identical(dimnames(m),dimnames(raw))) stop("Run correction and imputation first.")
-    y <- sweep(m,2,apply(m,2,stats::median))
-    y <- y+abs(apply(y,1,min))+5
-    y[is.na(raw)] <- 1
-    return(.protvis_replace_expression(d,round(y*1e4)/1e4))
+    return(.protvis_replace_expression(d, .pv_reporter_normalize(m, r)))
   }
   if (stage=="dimensionality_reduction") {
     d <- .protvis_dimensionality_reduction(d,p)

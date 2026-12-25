@@ -90,3 +90,73 @@ test_that("headless and dashboard entry points are exported", {
   expect_true(is.function(ProtVis::protvis_dashboard_ui))
   expect_true(is.function(ProtVis::psm_explorer_ui))
 })
+
+test_that("QC resume handles missing workflow_stage and keeps finished branches", {
+  directory <- tempfile()
+  dir.create(directory)
+  d <- create_protvis_dataset(data.frame(ID = paste0("p",1:5),
+    s1 = 1:5, s2 = 5:1, s3 = c(1,3,4,2,5)))
+  for (stage in protvis_stage_order()[-8])
+    d <- .protvis_append_process(d, stage, status = "success")
+  d$metadata$workflow_stage <- NULL
+  state <- shiny::reactiveValues(dataset = d, workdir = directory)
+  shiny::testServer(protvis_dashboard_server, args = list(shared_state = state), {
+    session$flushReact()
+    session$setInputs(resume = 1)
+    expect_equal(protvis_qc_summary(state$dataset)$completed_stages, 8)
+    expect_identical(state$dataset$expression_data, d$expression_data)
+    expect_true(is.list(state$dataset$analysis_results$network))
+    history <- state$dataset$process_info$history
+    session$setInputs(resume = 2)
+    expect_identical(state$dataset$process_info$history, history)
+  })
+  unlink(directory, recursive = TRUE)
+})
+
+test_that("advanced imputation clears its invalidation and invalidates normalization", {
+  directory <- tempfile()
+  dir.create(directory)
+  d <- create_protvis_dataset(data.frame(ID = c("a","b"), s1 = 1:2, s2 = 3:4))
+  d <- protvis_invalidate_downstream(d, "imputation")
+  for (stage in c("imputation","normalization"))
+    d <- .protvis_append_process(d, stage, status = "success")
+  d <- .protvis_mark_stage_complete(d, "normalization")
+  expect_equal(protvis_workflow_status(d)$status[3:4], c("invalidated","invalidated"))
+  d <- .pv_snapshot(d, directory, "imputation")
+  expect_equal(protvis_workflow_status(d)$status[3:4], c("complete","invalidated"))
+  d <- .pv_snapshot(d, directory, "normalization")
+  expect_equal(protvis_workflow_status(d)$status[3:4], c("complete","complete"))
+  unlink(directory, recursive = TRUE)
+})
+
+test_that("reporter counts exclude reverse hits only after imputation", {
+  m <- matrix(c(1.123456,2,3,4,5,6), nrow = 3,
+              dimnames = list(c("a","REV__b","c"), c("s1","s2")))
+  z <- .pv_reporter_imputation(m)
+  expect_identical(z$details$excluded, "REV__b")
+  expect_identical(z$matrix, round(m[c(1,3),], 4))
+  expect_identical(z$details$correlation, stats::cor(m[c(1,3),]))
+})
+
+test_that("resume imputes the transformation checkpoint, not a later matrix", {
+  directory <- tempfile()
+  dir.create(directory)
+  m <- matrix(seq_len(40), 10, 4, dimnames = list(paste0("p",1:10), paste0("s",1:4)))
+  m[1,1] <- NA
+  d <- create_protvis_dataset(m, sample_info = data.frame(sample_id = colnames(m),
+    group = c("a","a","b","b")), metadata = list(expression_scale = "log2"))
+  for (stage in c("noise_correction","transformation"))
+    d <- .protvis_append_process(d, stage, status = "success")
+  d <- .pv_snapshot(d, directory, "transformation")
+  d$expression_data <- d$expression_data + 1000
+  for (stage in c("imputation","normalization"))
+    d <- .protvis_append_process(d, stage, status = "success")
+  d <- .protvis_mark_stage_complete(d, "normalization")
+  result <- resume_protvis_pipeline(d, checkpoint_dir = directory,
+    params = list(imputation = list(method = "median"), normalization = list(method = "none")),
+    stop_on_error = TRUE)
+  expect_equal(result$expression_data[1,1], 6)
+  expect_equal(result$expression_data[1,2], 11)
+  expect_true(all(protvis_workflow_status(result)$status == "complete"))
+  unlink(directory, recursive = TRUE)
+})

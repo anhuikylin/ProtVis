@@ -257,7 +257,13 @@ data_normalization_server <- function(id, shared_state) {
         "Step5_data_imputation.rda"
       )
 
-      if (base::file.exists(rda_path)) {
+      active <- shared_state$dataset
+      if (inherits(active, "ProtVis_dataset") &&
+          identical(active$checkpoint_info$stage, "imputation")) {
+        dataset <- active
+      } else if (.pv_example(active)) {
+        dataset <- NULL
+      } else if (base::file.exists(rda_path)) {
         dataset <- .protvis_load_stage_dataset(
           rda_path, expression_names = "imputed_df"
         )
@@ -270,6 +276,7 @@ data_normalization_server <- function(id, shared_state) {
       }
 
       if (!base::is.null(dataset)) {
+        rv$loaded <- dataset
         shared_state$dataset <- dataset
         rv$sample_info <- dataset$sample_info
         rv$expression_matrix <- dataset$expression_data
@@ -381,6 +388,10 @@ data_normalization_server <- function(id, shared_state) {
         )
         return(invisible(NULL))
       }
+      if (!identical(rv$loaded, shared_state$dataset)) {
+        shiny::showNotification("Reload the imputed data before normalization.", type = "warning")
+        return(invisible(NULL))
+      }
       workdir <- valid_workdir()
       expr_df <- original_matrix_numeric()
       if (!nrow(expr_df) || !ncol(expr_df)) {
@@ -400,7 +411,18 @@ data_normalization_server <- function(id, shared_state) {
         dataset, "normalization", requested_method
       )
 
-      normalized_data <- if (
+      normalized_data <- if (.pv_example(dataset) && identical(requested_method, "auto")) {
+        resolved_method <- "median_shift_baseline"
+        result <- tryCatch(
+          .pv_reporter_normalize(as.matrix(expr_df), dataset$analysis_results),
+          error = function(e) {
+            shiny::showNotification(conditionMessage(e), type = "error")
+            NULL
+          }
+        )
+        if (is.null(result)) return(invisible(NULL))
+        result
+      } else if (
         resolved_method %in% c("maxquant_recommended", "maxquant_default")
       ) {
         .protvis_maxquant_normalize_matrix(
@@ -450,6 +472,7 @@ data_normalization_server <- function(id, shared_state) {
         expr_df, normalized_data, resolved_method)
       dataset <- .pv_snapshot(dataset, workdir, "normalization")
       .protvis_ui_sync_state(dataset, shared_state)
+      rv$loaded <- dataset
       .protvis_save_stage_dataset(
         dataset,
         base::file.path(
@@ -486,7 +509,7 @@ data_normalization_server <- function(id, shared_state) {
         values_to = "intensity"
       )
 
-      plot_color <- input$original_boxplot_color
+      plot_color <- input$original_boxplot_color %||% "#B51F9C"
 
       ggplot2::ggplot(
         data = expmat_before_long,
@@ -518,7 +541,7 @@ data_normalization_server <- function(id, shared_state) {
         values_to = "intensity"
       )
 
-      plot_color <- input$normalized_boxplot_color
+      plot_color <- input$normalized_boxplot_color %||% "#FF7F0E"
 
       ggplot2::ggplot(
         data = plot_long,
@@ -560,7 +583,7 @@ data_normalization_server <- function(id, shared_state) {
           values_to = "intensity"
         )
 
-        plot_color <- input$original_boxplot_color
+        plot_color <- input$original_boxplot_color %||% "#B51F9C"
 
         print(
           ggplot2::ggplot(
@@ -607,7 +630,7 @@ data_normalization_server <- function(id, shared_state) {
           values_to = "intensity"
         )
 
-        plot_color <- input$normalized_boxplot_color
+        plot_color <- input$normalized_boxplot_color %||% "#FF7F0E"
 
         print(
           ggplot2::ggplot(

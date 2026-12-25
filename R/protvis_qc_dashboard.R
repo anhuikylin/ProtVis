@@ -425,6 +425,9 @@ protvis_dashboard_server <- function(id, shared_state) {
       if (!nrow(qc) || !any(is.finite(qc$missing_fraction))) {
         graphics::plot.new()
         graphics::text(.5, .5, "Quantification QC will appear after Search / import.")
+      } else if (all(is.finite(qc$missing_fraction) & qc$missing_fraction == 0)) {
+        graphics::plot.new()
+        graphics::text(.5, .5, sprintf("No missing values across %d samples (0%%).", nrow(qc)))
       } else {
         graphics::barplot(
           100 * qc$missing_fraction,
@@ -544,7 +547,7 @@ protvis_dashboard_server <- function(id, shared_state) {
         shiny::showNotification("No active dataset to resume.", type = "warning")
         return(invisible(NULL))
       }
-      if (object$metadata$workflow_stage %in% c("Sage_staging", "Search_staging") ||
+      if (any(object$metadata$workflow_stage %in% c("Sage_staging", "Search_staging")) ||
           nrow(object$expression_data) == 0L) {
         shiny::showNotification(
           "The project is waiting for Search. Complete Sage or FragPipe search before resuming downstream analysis.",
@@ -559,7 +562,7 @@ protvis_dashboard_server <- function(id, shared_state) {
           message = "Resuming ProtVis workflow", value = 0.2,
           {
             result <- resume_protvis_pipeline(
-              object, checkpoint_dir = directory
+              object, checkpoint_dir = directory, stop_on_error = TRUE
             )
             shiny::incProgress(0.7)
             result
@@ -575,6 +578,9 @@ protvis_dashboard_server <- function(id, shared_state) {
       if (!is.null(value)) {
         value <- protvis_standardize_dataset(value)
         .protvis_ui_sync_state(value, shared_state)
+        dep <- value$analysis_results$differential_analysis
+        shared_state$dep_results <- dep$fits %||%
+          if (is.data.frame(dep$table)) list(contrast = dep$table) else list()
         shiny::showNotification("Workflow resume completed.", type = "message")
       }
     }, ignoreInit = TRUE)
