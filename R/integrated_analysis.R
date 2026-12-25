@@ -449,11 +449,54 @@
       note <- if (stage=="gsea") c(r$enrichment$tail,r$enrichment$skipped) else if (
         stage=="dimensionality_reduction") r$dimensionality_reduction$embedding$error
       if (!length(a) && !length(note)) return(NULL)
+      ora_controls <- if (stage == "enrichment" && length(a)) {
+        cur_tbl <- a[[input$table %||% names(a)[1L]]] %||% a[[1L]]
+        if (is.data.frame(cur_tbl) && "stage" %in% names(cur_tbl)) {
+          st_vals <- unique(as.character(cur_tbl$stage))
+          has_shoot_root <- any(startsWith(st_vals, "Shoot")) || any(startsWith(st_vals, "Root"))
+          shiny::tagList(
+            shiny::selectInput(
+              ns("ora_group"),
+              "Display group",
+              choices = c("Shoot (Fig 5C)" = "Shoot", "Root (Fig S2C)" = "Root", "All comparisons" = "All"),
+              selected = if (has_shoot_root) "Shoot" else "All"
+            ),
+            shiny::checkboxInput(ns("ora_show_all"), "Show all significant pathways", value = FALSE)
+          )
+        }
+      }
+      gsea_controls <- if (stage == "gsea" && !is.null(r$enrichment$GSEA) && length(r$enrichment$GSEA) > 0L) {
+        gsea_res <- r$enrichment$GSEA
+        gsea_scores <- do.call(rbind, lapply(names(gsea_res), function(st) gsea_res[[st]]$scores))
+        gsea_terms <- unique(as.character(gsea_scores$term))
+        term_names <- c(
+          M00039 = "Monolignol biosynthesis",
+          M00137 = "Flavanone biosynthesis",
+          map00940 = "Phenylpropanoid biosynthesis"
+        )
+        term_labels <- vapply(gsea_terms, function(tm) {
+          if (tm %in% names(term_names)) paste0(unname(term_names[tm]), " (", tm, ")") else tm
+        }, character(1L))
+        pw_choices <- c(
+          stats::setNames(gsea_terms, term_labels),
+          "All 6 panels (3 pathways x 2 stages)" = "ALL_6"
+        )
+        st_choices <- c(
+          "Both stages" = "Both",
+          stats::setNames(names(gsea_res), gsub("_", " ", names(gsea_res)))
+        )
+        shiny::tagList(
+          shiny::selectInput(ns("gsea_pathway"), "GSEA pathway / module", choices = pw_choices, selected = gsea_terms[1L]),
+          shiny::selectInput(ns("gsea_stage"), "GSEA stage", choices = st_choices, selected = "Both")
+        )
+      }
       shiny::tags$details(open=NA,style="margin:12px;padding:12px;border:1px solid #b3cedc;",
         shiny::tags$summary("Results · ",.pv_stage_title(stage)),
         if(length(note)) shiny::p(paste(note,collapse=" · ")),
         if(length(a)) shiny::tagList(
           shiny::selectInput(ns("table"),"Result",names(a)),
+          ora_controls,
+          gsea_controls,
           shiny::downloadButton(ns("csv"),"Download CSV"),
           shiny::uiOutput(ns("chart")),shiny::div(style="overflow-x:auto",shiny::tableOutput(ns("preview")))))
     })
@@ -470,14 +513,14 @@
       if (stage=="enrichment" && all(c("pathway","adjusted") %in% names(a))) return("terms")
       if (all(c("PC1","PC2") %in% colnames(a))) return(c("PC1","PC2"))
       if (all(c("UMAP1","UMAP2") %in% colnames(a))) return(c("UMAP1","UMAP2"))
-      if (stage=="gsea" && !(input$table %||% "Scores") %in% c("Scores","Hits")) return("curves")
+      if (stage=="gsea" && !is.null(state$dataset$analysis_results$enrichment$GSEA) && length(state$dataset$analysis_results$enrichment$GSEA) > 0L) return("gsea_pub")
       NULL
     })
     paper_corr <- function() identical(chart(),"correlation") && .pv_example(state$dataset)
     output$chart <- shiny::renderUI({
       if(length(chart())) shiny::tagList(
         shiny::downloadButton(session$ns("pdf"),"Download PDF"),
-        shiny::plotOutput(session$ns("plot"),height=if (paper_corr()) "540px" else "360px"))
+       shiny::plotOutput(session$ns("plot"),height=if (identical(chart(),"gsea_pub") && identical(input$gsea_pathway,"ALL_6")) "960px" else if (identical(chart(),"terms") || paper_corr()) "540px" else if (identical(chart(),"gsea_pub")) "440px" else "360px")) 
     })
     draw <- function() {
       axes <- shiny::req(chart())
@@ -499,11 +542,17 @@
         graphics::barplot(t(as.matrix(a[,3:4])),beside=TRUE,names.arg=a$stage,cex.names=.75,
           col=c("#326DA3","#23866F"),legend.text=names(a)[3:4],ylab="Proteins")
       } else if (identical(axes,"terms")) {
+        if (all(c("stage", "direction", "term", "pathway", "hits", "adjusted") %in% names(a))) {
+          .pf_ora_pub(a, group_view = input$ora_group %||% "Shoot", show_all = isTRUE(input$ora_show_all))
+        } else {
         top <- utils::head(a[order(a$adjusted),,drop=FALSE],10)
         graphics::par(mar=c(4,16,2,1))
         graphics::barplot(rev(-log10(pmax(top$adjusted,.Machine$double.xmin))),horiz=TRUE,
           names.arg=rev(paste(top$stage,top$direction,top$term)),las=1,cex.names=.7,
           col="#23866F",xlab="-log10 adjusted P")
+        }
+      } else if (identical(axes,"gsea_pub")) {
+        .pf_gsea_pub(state$dataset, pathway = input$gsea_pathway, stage = input$gsea_stage %||% "Both")
       } else if (identical(axes,"curves")) {
         graphics::matplot(a,type="l",lty=1,xlab="Rank",ylab="Running ES")
         graphics::legend("topright",colnames(a),col=seq_len(ncol(a)),lty=1,cex=.7)
@@ -529,7 +578,22 @@
     output$plot <- shiny::renderPlot(draw())
     output$pdf <- shiny::downloadHandler(function() filename(".pdf"),function(file) {
       if (paper_corr()) return(.pf_corr_pdf(file,selected(), panel_label = ""))
-      grDevices::pdf(file,width=8,height=5,useDingbats=FALSE)
+      ch <- chart()
+      if (identical(ch, "terms")) {
+        grDevices::pdf(file, width = 7.5, height = 5.8, useDingbats = FALSE)
+      } else if (identical(ch, "gsea_pub")) {
+        pw <- input$gsea_pathway
+        st <- input$gsea_stage %||% "Both"
+        if (identical(pw, "ALL_6")) {
+          grDevices::pdf(file, width = 10, height = 11, useDingbats = FALSE)
+        } else if (identical(st, "Both")) {
+          grDevices::pdf(file, width = 10, height = 4.6, useDingbats = FALSE)
+        } else {
+          grDevices::pdf(file, width = 5.8, height = 4.6, useDingbats = FALSE)
+        }
+      } else {
+        grDevices::pdf(file, width = 8, height = 5, useDingbats = FALSE)
+      }
       on.exit(grDevices::dev.off())
       draw()
     })
