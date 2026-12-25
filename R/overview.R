@@ -535,7 +535,7 @@ overview_server <- function(id, shared_state) {
       sample_info = NULL,
       load_success = FALSE,
       transformed_matrix = NULL,
-      normalized_matrix = NULL,
+      normalized_matrix = NULL, imputed_matrix = NULL, imputed_correlation = NULL,
       cor_results = NULL,
       exp_results = NULL,
       qc_density_result = NULL,
@@ -545,7 +545,7 @@ overview_server <- function(id, shared_state) {
     shiny::observeEvent(input$load_data, {
       tryCatch({
         step4 <- NULL
-        step6 <- NULL
+        step5 <- NULL; step6 <- NULL
         if (!base::is.null(shared_state$workdir)) {
           step4_path <- base::file.path(
             shared_state$workdir, "Step4_data_transformed.rda"
@@ -558,7 +558,7 @@ overview_server <- function(id, shared_state) {
           )
           step6 <- .protvis_load_stage_dataset(
             step6_path, expression_names = "normalized_data"
-          )
+          ); step5_path <- base::file.path(shared_state$workdir, "Step5_data_imputation.rda"); step5 <- .protvis_load_stage_dataset(step5_path, expression_names = c("imputed_data", "imputed", "imputation"))
         }
 
         if (!base::is.null(step4) && !base::is.null(step6)) {
@@ -596,14 +596,14 @@ overview_server <- function(id, shared_state) {
         rv$exp_results <- NULL
         rv$qc_density_result <- NULL
         rv$qc_cv_result <- NULL
-        rv$load_success <- TRUE
+        imputed_mat <- NULL; if (!base::is.null(step5)) { imputed_mat <- base::as.matrix(step5$expression_data); storage.mode(imputed_mat) <- "numeric"; rn_imp <- rownames(imputed_mat); if (!base::is.null(rn_imp) && any(startsWith(rn_imp, "REV__"))) imputed_mat <- imputed_mat[!startsWith(rn_imp, "REV__"), , drop = FALSE] }; rv$imputed_matrix <- imputed_mat; rv$imputed_correlation <- if (!base::is.null(step5) && !base::is.null(step5$analysis_results$imputation$correlation)) step5$analysis_results$imputation$correlation else if (inherits(shared_state$dataset, "ProtVis_dataset")) shared_state$dataset$analysis_results$imputation$correlation else NULL; rv$load_success <- TRUE
         shiny::showNotification(notice, type = "message")
       }, error = function(e) {
         shiny::showNotification(
           base::paste("Error loading data:", e$message),
           type = "error"
         )
-        rv$load_success <- FALSE
+        rv$load_success <- FALSE; rv$imputed_matrix <- NULL; rv$imputed_correlation <- NULL
         rv$transformed_matrix <- NULL
         rv$normalized_matrix <- NULL
         rv$cor_results <- NULL
@@ -644,10 +644,10 @@ overview_server <- function(id, shared_state) {
     })
 
     shiny::observeEvent(input$run_correlation, {
-      shiny::req(rv$normalized_matrix)
+      shiny::req(!base::is.null(rv$imputed_correlation) || !base::is.null(rv$imputed_matrix) || !base::is.null(rv$normalized_matrix) || (inherits(shared_state$dataset, "ProtVis_dataset") && !base::is.null(shared_state$dataset$analysis_results$imputation$correlation)))
 
       shiny::withProgress(message = "Calculating correlations...", value = 0.5, {
-        matrix <- base::as.matrix(rv$normalized_matrix)
+        cor_method <- base::tolower(input$cor_method); stored_cor <- if (!base::is.null(rv$imputed_correlation)) rv$imputed_correlation else if (inherits(shared_state$dataset, "ProtVis_dataset")) shared_state$dataset$analysis_results$imputation$correlation else NULL; use_stored_cor <- identical(cor_method, "pearson") && !base::is.null(stored_cor); matrix <- if (use_stored_cor) base::as.matrix(stored_cor) else { tmp <- base::as.matrix(if (!base::is.null(rv$imputed_matrix)) rv$imputed_matrix else rv$normalized_matrix); rn_tmp <- rownames(tmp); if (!base::is.null(rn_tmp) && any(startsWith(rn_tmp, "REV__"))) tmp <- tmp[!startsWith(rn_tmp, "REV__"), , drop = FALSE]; tmp }
         storage.mode(matrix) <- "numeric"
         if (base::ncol(matrix) < 2L) {
           shiny::showNotification(
@@ -658,7 +658,7 @@ overview_server <- function(id, shared_state) {
           return()
         }
         result <- tryCatch(
-          stats::cor(
+          if (use_stored_cor) matrix else stats::cor(
             matrix,
             method = base::tolower(input$cor_method),
             use = "pairwise.complete.obs"
