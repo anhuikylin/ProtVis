@@ -103,6 +103,7 @@
     return(.protvis_replace_expression(d, .pv_reporter_normalize(m, r)))
   }
   if (stage=="dimensionality_reduction") {
+    if (!is.null(rownames(m)) && any(startsWith(rownames(m), "REV__"))) { keep <- !startsWith(rownames(m), "REV__"); m <- m[keep, , drop = FALSE]; d$expression_data <- d$expression_data[keep, , drop = FALSE] }
     d <- .protvis_dimensionality_reduction(d,p)
     z <- d$analysis_results[[stage]]
     if (!is.null(p$split) && nzchar(p$split)) {
