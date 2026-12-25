@@ -93,6 +93,7 @@ app_server <- function(input, output, session) {
   co_enrichment_server("co_enrichment", shared_state = shared_state)
   nine_quadrant_server("nine", shared_state = shared_state)
   venn_server("venn", shared_state = shared_state)
+  multi_omics_integrator_server("multi_omics_integrator", shared_state = shared_state)
   protein_structure_server("protein_structure", shared_state = shared_state)
   boxplot_module_server("box1", shared_state = shared_state)
   swissmodel_server("swissmodel", shared_state = shared_state)
