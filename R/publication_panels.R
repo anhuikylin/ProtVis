@@ -379,7 +379,7 @@
   grDevices::rgb(rgb, maxColorValue=255)
 }
 
-.pf_corr <- function(m) {
+.pf_corr <- function(m, panel_label = "J") {
   m <- .pf_corr_order(m)
   if (any(!is.finite(m))) stop("Figure 4J requires finite Pearson coefficients.")
   old <- graphics::par(mar=rep(0,4), xaxs="i", yaxs="i", lend="butt", ljoin="mitre")
@@ -412,7 +412,7 @@
   label(mid,605,rep(c("Root","Shoot"),2))
   line(c(104,428),628,c(405,728),628,accent,5)
   label(c(255,578),658,c("B73","Y12"))
-  label(38,48,"J",TRUE,40)
+  if (nzchar(panel_label)) label(38,48,panel_label,TRUE,40)
   label(159,79,"Pearson r")
   key <- seq(268,717,length.out=257)
   graphics::rect(key[-257],69,key[-1]+.1,91,border=NA,
@@ -423,11 +423,11 @@
   label(at,40,c("-0.5","0.0","0.5","1.0"))
 }
 
-.pf_corr_pdf <- function(path, m) {
+.pf_corr_pdf <- function(path, m, panel_label = "J") {
   grDevices::pdf(path,width=66/25.4,height=66/25.4*680/772,
                  pointsize=7,useDingbats=FALSE,title="Fig4J_Pearson")
   on.exit(grDevices::dev.off())
-  .pf_corr(m)
+  .pf_corr(m, panel_label = panel_label)
 }
 .pf_is_pub_corr <- function(m) {
   if (!is.matrix(m) || any(!is.finite(m))) return(FALSE)
