@@ -902,7 +902,7 @@ overview_server <- function(id, shared_state) {
 
       tryCatch({
         if (.pf_is_pub_corr(rv$cor_results)) {
-          .pf_corr(rv$cor_results)
+          .pf_corr(rv$cor_results, panel_label = "")
           } else {
           ht <- cor_heatmap()
         shiny::req(!base::is.null(ht))
@@ -924,7 +924,7 @@ overview_server <- function(id, shared_state) {
         shiny::req(!base::is.null(rv$cor_results))
 
         if (.pf_is_pub_corr(rv$cor_results)) {
-          return(.pf_corr_pdf(file, rv$cor_results))
+          return(.pf_corr_pdf(file, rv$cor_results, panel_label = ""))
           }
         grDevices::pdf(
           file,
@@ -1523,7 +1523,7 @@ overview_server <- function(id, shared_state) {
           DR_results$reproduction,
           .pv_pub_design(),
           c("UMAP 1", "UMAP 2"),
-          "4I UMAP"
+          "UMAP"
         )
       } else {
         print(
@@ -1568,7 +1568,7 @@ overview_server <- function(id, shared_state) {
             DR_results$reproduction,
             .pv_pub_design(),
             c("UMAP 1", "UMAP 2"),
-            "4I UMAP"
+            "UMAP"
           )
           grDevices::dev.off()
         } else {
