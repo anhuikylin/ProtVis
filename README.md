@@ -9,7 +9,7 @@ See [B73/Y12 publication reproduction](dev/publication/README.md) for the study 
 [![](https://img.shields.io/badge/R-Shiny-orange.svg)](https://github.com/anhuikylin/ProtVis)
 [![](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/anhuikylin/ProtVis/blob/dev/LICENSE)
 
-<img src="ProtVis_logo_final.jpg" alt="ProtVis Logo" align="right" width="256" />
+<img src="app/www/ProtVis_logo_final.png" alt="ProtVis Logo" align="right" width="256" />
 
 **ProtVis: interactive visualization and downstream interpretation for proteomics and metaproteomics data**
 
