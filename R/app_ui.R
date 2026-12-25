@@ -1043,7 +1043,7 @@ protvis_homepage <- function() {
           shiny::span(class = "pv-section-index", "02 · Choose an input route"),
           shiny::h2("The selected source controls the next step")
         ),
-        shiny::p("Open Project init and click Run workflow to reproduce the B73/Y12 study with bundled data. For your own samples, choose New project or Data input.")
+        shiny::p("Load an example or your own samples in Project init. Use Pre-processing → Pipeline and export to run individual stages or the full pipeline.")
       ),
       shiny::div(
         class = "pv-route-grid",
@@ -1181,8 +1181,7 @@ app_ui <- function(request) {
         value = "project_init",
         icon = bsicons::bs_icon("gear"),
         bslib::navset_tab(
-          id = "init_route", selected = "study_workflow",
-          bslib::nav_panel("B73/Y12 workflow", value = "study_workflow", .pv_pub_ui("publication")),
+          id = "init_route",
           bslib::nav_panel("New project", project_init_ui("project_init")),
           bslib::nav_panel("Data input", .pv_import_ui("mapped_import"))
         )
@@ -1220,22 +1219,22 @@ app_ui <- function(request) {
         bslib::nav_panel(
           "Within-group Processing",
           icon = bsicons::bs_icon("soundwave"),
-          correct_noise_ui("correct_noise")
+          .pv_results_ui("noise_correction", correct_noise_ui("correct_noise"))
         ),
         bslib::nav_panel(
           "Data Transformation",
           icon = bsicons::bs_icon("arrow-repeat"),
-          data_transformed_ui("data_transformed")
+          .pv_results_ui("transformation", data_transformed_ui("data_transformed"))
         ),
         bslib::nav_panel(
           "Data Imputation",
           icon = bsicons::bs_icon("patch-plus"),
-          data_imputation_ui("data_imputation")
+          .pv_results_ui("imputation", data_imputation_ui("data_imputation"))
         ),
         bslib::nav_panel(
           "Data Normalization",
           icon = bsicons::bs_icon("sliders"),
-          data_normalization_ui("data_normalization")
+          .pv_results_ui("normalization", data_normalization_ui("data_normalization"))
         )
       ),
 
@@ -1244,19 +1243,19 @@ app_ui <- function(request) {
         bslib::nav_panel("Project Dashboard", value = "project_dashboard",
           icon = bsicons::bs_icon("speedometer2"), protvis_dashboard_ui("project_dashboard")),
         bslib::nav_panel("Dataset explorer", .pv_explorer_ui("explorer")),
-        bslib::nav_panel("Overview", icon = bsicons::bs_icon("clipboard-data"), overview_ui("overview")),
+        bslib::nav_panel("Overview", icon = bsicons::bs_icon("clipboard-data"), .pv_results_ui("dimensionality_reduction", overview_ui("overview"))),
         bslib::nav_panel("Protein counts & cumulative abundance", .pv_abundance_ui("abundance"))
       ),
       bslib::nav_menu(
         "Downstream analysis",
         icon = bsicons::bs_icon("bar-chart-line"),
-        bslib::nav_panel("DEP analysis", icon = bsicons::bs_icon("graph-up-arrow"), DEP_analysis_ui("DEP_analysis")),
+        bslib::nav_panel("DEP analysis", icon = bsicons::bs_icon("graph-up-arrow"), .pv_results_ui("differential_analysis", DEP_analysis_ui("DEP_analysis"))),
         bslib::nav_panel(
           "Enrichment analysis",
           icon = bsicons::bs_icon("diagram-3"),
-          enrichment_analysis_ui("enrichment_analysis")
+          .pv_results_ui("enrichment", enrichment_analysis_ui("enrichment_analysis"))
         ),
-        bslib::nav_panel("GSEA analysis", icon = bsicons::bs_icon("activity"), gsea_ui("gsea")),
+        bslib::nav_panel("GSEA analysis", icon = bsicons::bs_icon("activity"), .pv_results_ui("gsea", gsea_ui("gsea"))),
         bslib::nav_panel("Pathview", icon = bsicons::bs_icon("signpost-2"), pathview_ui("pathview"))
       ),
 

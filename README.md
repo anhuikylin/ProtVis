@@ -2,7 +2,7 @@
 
 The manuscript reports R 4.5.3, ProtVis 0.9.16 and [ProtVisDatabase 0.1.4](https://github.com/anhuikylin/ProtVisDatabase/tree/1b253c5df6061bee46842ebbc9ddc7fabaa77f1c). The current app requires ProtVisDatabase 0.1.6 or later for bundled study inputs.
 
-Open **Project init → B73/Y12 workflow → Run workflow**. The selected defaults read the bundled MaxQuant table, KEGG background and GMT, then recompute five comparisons and six GSEA tests with 50,000 permutations per test. The reference workbook is not an analysis input. Use **New project** or **Data input** for other experiments.
+In **Project init → New project**, select **Maxquant_Export.xlsx** and click **Load selected built-in example**. This starts a new project with the bundled 30-channel input. Open **Pre-processing → Pipeline and export** and choose **Run full pipeline**. The same stages handle uploaded experiments. Inspect the stage tables under Pre-processing, Data summary → Overview, DEP analysis, Enrichment analysis and GSEA analysis. Select **Download stage results** for CSV and PDF files.
 
 See [B73/Y12 publication reproduction](dev/publication/README.md) for the study profile, PDF and CSV export, and automated checks.
 

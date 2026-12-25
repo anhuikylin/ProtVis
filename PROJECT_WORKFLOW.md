@@ -1,8 +1,14 @@
 # ProtVis project workflow
 
-## Default study workflow
+## Running the pipeline
 
-In **Project init**, the **B73/Y12 workflow** tab opens first. Click **Run workflow** for the five comparisons. Download results or figures from the same tab. The run leaves your own data intact. For a separate experiment, use **New project** or **Data input**. Find **Project Dashboard** in **Data summary**.
+In **Project init → New project**, select **Maxquant_Export.xlsx** and click **Load selected built-in example**. This starts a new project with the bundled 30-channel input. Open **Pre-processing → Pipeline and export** and choose **Run full pipeline**. The same stages handle uploaded experiments. Inspect the stage tables under Pre-processing, Data summary → Overview, DEP analysis, Enrichment analysis and GSEA analysis. Select **Download stage results** for CSV and PDF files.
+
+Use **Run selected node** or the pipeline action on each analysis page to process one step. Rerunning a preprocessing step reloads its input checkpoint and invalidates dependent results. Choose **Before imputation** for protein counts and cumulative abundance.
+
+For uploaded matrices, assign sample_id and group in the sample sheet. Choose a metadata field to split PCA. Select two groups for Welch or limma, or supply a CSV with columns `contrast,numerator,reference` to run multiple limma comparisons. Supply a KEGG workbook with t2g.kegg (TERM, GENE) and t2n.kegg (TERM, NAME) or upload a tab-separated GMT containing term, description and feature IDs. IDs must match the matrix. The GSEA permutation count can be set from 0 (score only) to 50,000 per set. Custom sets use a two-sided absolute-score test. Uninformative sets are skipped.
+
+The bundled reporter example preserves the study's KNN, median shift, missing baseline 1, matched limma comparisons, and exploratory observed-tail nominal P values over all 50,000 draws. These P values may overstate significance. The two module lists are derived from study hits. The reference workbook is used only for validation. Other data retain their own preprocessing settings.
 
 ## Offline examples
 
@@ -12,7 +18,7 @@ The seven MSstatsConvert inputs supply ten mapped examples. The eight existing p
 
 ## Import and validation
 
-Start from **Project init → Data input**. For the bundled data use **Pre-processing → Pipeline and export → MaxQuant_output.xlsx**. For a new Sage search use **Project init → New project → Raw → Search** with mzML and FASTA. Convert vendor raw files externally.
+Start from **Project init → Data input**. For the bundled data use **Pre-processing → Pipeline and export → Maxquant_Export.xlsx**. For a new Sage search use **Project init → New project → Raw → Search** with mzML and FASTA. Convert vendor raw files externally.
 
 Native mode uses the existing MaxQuant, Proteome Discoverer, DIA-NN, Spectronaut, FragPipe, Skyline, OpenMS and custom matrix parsers. Review inferred columns before committing. For wide tables each row should already represent a distinct protein group. In long mode select PSM, precursor, peptide or protein group and map the following columns.
 

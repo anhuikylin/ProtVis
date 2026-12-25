@@ -545,7 +545,9 @@ protvis_stage_labels <- function() {
   dataset
 }
 
-.protvis_run_stage <- function(dataset, stage, params) {
+.protvis_run_stage <- function(dataset, stage, params) .pv_stage(dataset,stage,params)
+
+.protvis_base_stage <- function(dataset, stage, params) {
   switch(
     stage,
     noise_correction = .protvis_noise_correction(dataset, params),
@@ -579,6 +581,7 @@ run_protvis_step <- function(dataset, stage, params = list(),
   validate_protvis_dataset(dataset)
   stage <- normalise_protvis_stage(stage)
   params <- .protvis_stage_parameters(stage, params, method, list(...))
+  params <- .pv_defaults(dataset,stage,params)
   if (stage == "noise_correction" && is.null(dataset$checkpoint_info$lineage$import) &&
       is.null(.protvis_last_success_stage(dataset))) {
     dataset <- .pv_snapshot(dataset, checkpoint_dir %||% dataset$checkpoint_info$directory, "import")

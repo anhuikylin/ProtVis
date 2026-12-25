@@ -66,8 +66,12 @@
   # Preserve double precision addition order for tied three-sample means.
   m <- matrix+1
   fc <- (m[,1]+m[,2]+m[,3])/3 - (m[,4]+m[,5]+m[,6])/3
-  rank <- .pv_pub_order(fc)
-  ids <- rownames(matrix)[rank]
+  .pv_rank_scores(dep,sets,stage,permutations,rownames(matrix),fc,ix,TRUE)
+}
+
+.pv_rank_scores <- function(dep,sets,stage,permutations,ids,fc,ix,historical) {
+  rank <- if (historical) .pv_pub_order(fc) else order(-fc,ids,method="radix")
+  ids <- ids[rank]
   fc <- unname(fc[rank])
   weights <- abs(fc)
   n <- length(ids)
@@ -90,7 +94,7 @@
       null <- .pv_pub_null(weights,k,permutations)
       same <- if (es >= 0) null[null>=0] else null[null<0]
       if (length(same) && mean(same)!=0) nes <- es/abs(mean(same))
-      tail_count <- if (es >= 0) sum(null>=es) else sum(null<=es)
+      tail_count <- if (!historical) sum(abs(null)>=abs(es)) else if (es >= 0) sum(null>=es) else sum(null<=es)
       p <- (1+tail_count)/(1+permutations)
     }
     summary[[term]] <- data.frame(stage,term,ranked=n,hits=k,leading_edge=sum(core),

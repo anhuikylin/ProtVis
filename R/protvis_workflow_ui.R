@@ -31,7 +31,7 @@
 protvis_dataset_ui <- function(id) {
   ns <- shiny::NS(id)
   sources <- protvis_supported_sources()
-  builtin <- protvis_builtin_datasets()
+  builtin <- .pv_examples()
   stages <- protvis_stage_labels()
   stage_choices <- stats::setNames(names(stages), unname(stages))
   shiny::tagList(
@@ -64,7 +64,7 @@ protvis_dataset_ui <- function(id) {
               builtin$file,
               paste0(builtin$source, " — ", builtin$file)
             ),
-            selected = "MaxQuant_output.xlsx"
+            selected = "Maxquant_Export.xlsx"
           ),
           shiny::uiOutput(ns("builtin_provenance")),
           shiny::fileInput(
@@ -83,6 +83,8 @@ protvis_dataset_ui <- function(id) {
           shiny::hr(),
           shiny::h5("Processing node"),
           shiny::selectInput(ns("stage"), "Stage", choices = stage_choices),
+          shiny::uiOutput(ns("preset")),
+          shiny::conditionalPanel("output.is_example !== 'yes'",ns=ns,
           shiny::selectInput(
             ns("transform_method"), "Transformation",
             choices = c("log2", "log10", "ln", "none"), selected = "log2"
@@ -101,9 +103,18 @@ protvis_dataset_ui <- function(id) {
             ns("max_missing"), "Maximum missing fraction",
             value = 0.5, min = 0, max = 0.99, step = 0.05
           ),
+          ),
+          shiny::selectInput(ns("split_by"),"PCA subsets",c("Auto"="auto","All samples"="")),
+          shiny::checkboxInput(ns("embed"),"Calculate UMAP",TRUE),
+          shiny::selectInput(ns("engine"),"Differential method",c("Dataset default"="auto","limma"="limma","Welch"="welch")),
           shiny::selectInput(ns("first_group"), "Differential analysis · numerator", NULL),
           shiny::selectInput(ns("second_group"), "Differential analysis · reference", NULL),
-          shiny::helpText("Pipeline differential analysis uses a two-group Welch test. For limma and detection filtering, use DEP analysis."),
+          shiny::fileInput(ns("contrasts"),"Optional limma contrasts CSV (contrast, numerator, reference)",accept=".csv"),
+          shiny::numericInput(ns("fold"),"Absolute log2 fold change",1,min=0,step=0.1),
+          shiny::fileInput(ns("background"),"Optional KEGG workbook (t2g.kegg, t2n.kegg)",accept=".xlsx"),
+          shiny::fileInput(ns("gmt"),"Optional GSEA gene sets (GMT)",accept=".gmt"),
+          shiny::numericInput(ns("permutations"),"GSEA permutations per set",50000,min=0,max=50000,step=1000),
+          shiny::downloadButton(ns("tables_zip"),"Download stage results"),
           shiny::numericInput(
             ns("fdr"), "FDR threshold", value = 0.05, min = 0.0001,
             max = 1, step = 0.01
@@ -226,7 +237,7 @@ protvis_dataset_ui <- function(id) {
 #' @export
 protvis_dataset_server <- function(id, shared_state = NULL) {
   shiny::moduleServer(id, function(input, output, session) {
-    builtin <- protvis_builtin_datasets()
+    builtin <- .pv_examples()
     rv <- shiny::reactiveValues(
       dataset = NULL, error = NULL, message = NULL
     )
@@ -235,12 +246,24 @@ protvis_dataset_server <- function(id, shared_state = NULL) {
       rv$dataset <- shared_state$dataset
     }, ignoreNULL = FALSE)
 
+    output$is_example <- shiny::renderText(if (.pv_example(rv$dataset)) "yes" else "no")
+    shiny::outputOptions(output,"is_example",suspendWhenHidden=FALSE)
+    output$preset <- shiny::renderUI({
+      if (.pv_example(rv$dataset)) shiny::helpText("Reporter defaults: within-group correction, log2, KNN, median shift, missing baseline 1. Five matched limma contrasts and shoot GSEA with historical all-draw P. These exploratory P values can overstate significance. Select limma or Welch to use a single group pair.")
+      else shiny::helpText("Default: Welch on two groups. Provide a KEGG workbook or GMT to compute enrichment.")
+    })
+    output$tables_zip <- shiny::downloadHandler("ProtVis_results.zip",function(file)
+      .pv_results_zip(shiny::req(rv$dataset),file))
     shiny::observeEvent(rv$dataset$sample_info$group, {
+      fields <- names(rv$dataset$sample_info)
+      selected_split <- input$split_by %||% "auto"
+      shiny::updateSelectInput(session,"split_by",choices=c("Auto"="auto","All samples"="",fields),
+        selected=if (selected_split %in% c("auto","",fields)) selected_split else "auto")
       groups <- setdiff(unique(rv$dataset$sample_info$group), c("Unassigned", "", NA_character_))
       for (i in 1:2) {
         id <- c("first_group", "second_group")[i]
         shiny::updateSelectInput(session, id, choices = groups,
-          selected = intersect(input[[id]], groups) %||% if (length(groups) >= i) groups[i] else character())
+          selected = if (length(intersect(input[[id]],groups))) input[[id]] else if (length(groups) >= i) groups[i] else character())
       }
     })
 
@@ -269,10 +292,12 @@ protvis_dataset_server <- function(id, shared_state = NULL) {
       rv$dataset <- dataset
       rv$error <- NULL
       .protvis_ui_sync_state(dataset, shared_state)
-      if (!is.null(shared_state) && !identical(shared_state$workdir, dataset$checkpoint_info$directory))
-        shared_state$dep_results <- list()
       if (!is.null(shared_state) && length(dataset$checkpoint_info$directory))
         shared_state$workdir <- dataset$checkpoint_info$directory
+      if (!is.null(shared_state)) {
+        dep <- dataset$analysis_results$differential_analysis
+        shared_state$dep_results <- dep$fits %||% if (is.data.frame(dep$table)) list(contrast=dep$table) else list()
+      }
       if (!is.null(message)) notify(message, "message")
       invisible(dataset)
     }
@@ -320,7 +345,7 @@ protvis_dataset_server <- function(id, shared_state = NULL) {
 
     shiny::observeEvent(input$load_builtin, {
       selected_file <- as.character(input$builtin_source %||%
-                                      "MaxQuant_output.xlsx")
+                                      "Maxquant_Export.xlsx")
       selected_row <- builtin[builtin$file == selected_file, , drop = FALSE]
       if (nrow(selected_row) != 1L) {
         notify("The selected built-in example is not available.", "error")
@@ -329,7 +354,7 @@ protvis_dataset_server <- function(id, shared_state = NULL) {
       selected_source <- selected_row$source[[1L]]
       dataset <- safe_call(
         paste0("Built-in ", selected_source, " import"),
-        load_protvis_builtin_data(source = selected_source,
+        if (selected_file=="Maxquant_Export.xlsx") .pv_reporters() else load_protvis_builtin_data(source = selected_source,
                                    file = selected_file, auto_export = FALSE)
       )
       if (!is.null(dataset)) start_project(
@@ -373,6 +398,7 @@ protvis_dataset_server <- function(id, shared_state = NULL) {
             notify("Edit sample metadata at import before processing.", "error")
             return(invisible(NULL))
           }
+          current$metadata$reporter_example <- NULL
           current <- .protvis_new_analysis_dataset(
             current, "sample_info", list(method = "sample_info")
           )
@@ -446,11 +472,15 @@ protvis_dataset_server <- function(id, shared_state = NULL) {
         return(invisible(NULL))
       }
       directory <- .protvis_ui_checkpoint_dir(input, shared_state)
-      parameters <- .protvis_ui_dataset_parameters(input, stage)
       current <- safe_call(
         paste0("Run ", stage),
-        run_protvis_step(rv$dataset, stage, params = parameters,
-                         checkpoint_dir = directory)
+        {
+          current <- rv$dataset
+          if (stage %in% protvis_stage_order()[1:4] && !is.null(current$checkpoint_info$lineage[[stage]]))
+            current <- .pv_parent(current,stage,directory)
+          run_protvis_step(current, stage, params = .pv_pipeline_args(input,current)[[stage]],
+                           checkpoint_dir = directory)
+        }
       )
       if (!is.null(current)) {
         set_dataset(current, auto_export = FALSE)
@@ -465,6 +495,9 @@ protvis_dataset_server <- function(id, shared_state = NULL) {
       invisible(NULL)
     }
 
+    if (!is.null(shared_state)) shiny::observeEvent(shared_state$stage_request,{
+      run_step(shared_state$stage_request$stage)
+    },ignoreInit=TRUE)
     shiny::observeEvent(input$run_step, {
       run_step(normalise_protvis_stage(input$stage %||%
                                        "noise_correction"))
@@ -477,27 +510,13 @@ protvis_dataset_server <- function(id, shared_state = NULL) {
         directory <- .protvis_ui_checkpoint_dir(input, shared_state)
         current <- safe_call(
           "Run ProtVis pipeline",
-          run_protvis_pipeline(rv$dataset, checkpoint_dir = directory,
-                               params = list(
-                                 noise_correction = list(
-                                   max_missing = as.numeric(
-                                     input$max_missing %||% 0.5
-                                   )
-                                 ),
-                                 transformation = list(
-                                   method = input$transform_method %||% "log2"
-                                 ),
-                                 imputation = list(
-                                   method = input$imputation_method %||% "median"
-                                 ),
-                                 normalization = list(
-                                   method = input$normalization_method %||% "median"
-                                 ),
-                                 differential_analysis = list(
-                                   group1 = input$first_group, group2 = input$second_group,
-                                   fdr = as.numeric(input$fdr %||% 0.05)
-                                 )
-                               ))
+          {
+            initial <- rv$dataset
+            if (length(initial$checkpoint_info$lineage$import) && !is.null(.protvis_last_success_stage(initial)))
+              initial <- .pv_parent(initial,"noise_correction",directory)
+            run_protvis_pipeline(initial,checkpoint_dir=directory,
+              params=.pv_pipeline_args(input,initial))
+          }
         )
         if (!is.null(current)) {
           set_dataset(current, "Pipeline run finished; inspect history for skipped nodes.",
@@ -535,7 +554,7 @@ protvis_dataset_server <- function(id, shared_state = NULL) {
           "Re-run downstream ProtVis nodes",
           rerun_protvis_downstream(
             rv$dataset, stage, checkpoint_dir = directory,
-            params = .protvis_ui_dataset_parameters(input, stage)
+            params = .pv_pipeline_args(input,rv$dataset)[[stage]]
           )
         )
         if (!is.null(current)) set_dataset(current, "Downstream nodes re-run.",

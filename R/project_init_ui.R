@@ -178,11 +178,11 @@ project_init_ui <- function(id) {
         inputId = ns("builtin_dataset"),
         label = "Built-in example",
         choices = stats::setNames(
-          protvis_builtin_datasets()$file,
-          paste(protvis_builtin_datasets()$source,
-                "—", protvis_builtin_datasets()$file)
+          .pv_examples()$file,
+          paste(.pv_examples()$source,
+                "—", .pv_examples()$file)
         ),
-        selected = protvis_builtin_datasets()$file[[1L]]
+        selected = .pv_examples()$file[[1L]]
       ),
       shiny::uiOutput(ns("builtin_provenance")),
       shiny::actionButton(
@@ -395,7 +395,7 @@ project_init_server <- function(id, shared_state) {
     # this is intentionally rendered in Project init as well as the canonical
     # ProtVis_dataset page because most users choose examples here first.
     output$builtin_provenance <- shiny::renderUI({
-      manifest <- protvis_builtin_datasets()
+      manifest <- .pv_examples()
       selected <- as.character(input$builtin_dataset %||% manifest$file[[1L]])
       row <- manifest[manifest$file == selected, , drop = FALSE]
       if (nrow(row) != 1L) return(NULL)
@@ -520,11 +520,28 @@ project_init_server <- function(id, shared_state) {
     shiny::observeEvent(input$load_builtin, {
       tryCatch({
         selected <- as.character(input$builtin_dataset %||% "")
-        manifest <- protvis_builtin_datasets()
+        manifest <- .pv_examples()
         row <- manifest[manifest$file == selected, , drop = FALSE]
         if (nrow(row) != 1L) stop("Please select a valid built-in example.", call. = FALSE)
         source_name <- row$source[[1L]]
         file_name <- row$file[[1L]]
+        if (identical(file_name, "Maxquant_Export.xlsx")) {
+          d <- .pv_reporters()
+          directory <- protvis_output_directory(tempfile("project-",tmpdir=protvis_output_directory(shared_state$workdir)))
+          d$metadata$output_directory <- directory
+          d <- .pv_snapshot(d,directory,"import")
+          shared_state$workdir <- directory
+          shared_state$data_source <- "MaxQuant"
+          shared_state$maxquant_raw_table <- NULL
+          shared_state$maxquant_raw_filename <- NULL
+          shared_state$expression_matrix_name <- file_name
+          shared_state$dep_results <- list()
+          shared_state$dataset_history <- list()
+          .protvis_ui_sync_state(d,shared_state)
+          shiny::updateSelectInput(session,"data_source",selected="MaxQuant")
+          shiny::showNotification("Example loaded. Continue in Pre-processing → Pipeline and export.")
+          return(invisible(NULL))
+        }
         if (identical(source_name, "MaxQuant")) {
           # MaxQuant filtering belongs to the dedicated output-preparation
           # step. Load the original table here without applying any flags so

@@ -8,7 +8,6 @@
 #' @export
 #'
 app_server <- function(input, output, session) {
-  .pv_pub_server("publication")
   shared_state <- reactiveValues(
     workdir = NULL,
     sample_info = NULL,
@@ -50,6 +49,7 @@ app_server <- function(input, output, session) {
       list(visible = identical(source, "MaxQuant"))
     )
   })
+  for (stage in c(protvis_stage_order()[1:7],"gsea")) .pv_node_server(stage, shared_state)
   inspected <- shiny::reactiveVal(NULL)
   .pv_import_server("mapped_import", shared_state)
   .pv_explorer_server("explorer", shared_state, inspected)

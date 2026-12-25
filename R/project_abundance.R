@@ -90,7 +90,7 @@ protvis_cumulative_abundance <- function(matrix, info, fields = "group",
 .pv_abundance_ui <- function(id) {
   ns <- shiny::NS(id)
   bslib::layout_sidebar(sidebar = bslib::sidebar(width = 340,
-    shiny::selectInput(ns("source"), "Measurement source", c("Active matrix", "Inspected checkpoint")),
+    shiny::selectInput(ns("source"), "Measurement source", c("Active matrix", "Before imputation", "Inspected checkpoint")),
     shiny::helpText("Use a pre-imputation matrix. Centered or row-shifted values cannot recover abundance shares."),
     shiny::selectizeInput(ns("fields"), "4C · Count by", NULL, multiple = TRUE),
     shiny::selectInput(ns("statistic"), "Count statistic", c("Detected in at least N replicates" = "minimum",
@@ -117,7 +117,21 @@ protvis_cumulative_abundance <- function(matrix, info, fields = "group",
   shiny::moduleServer(id, function(input, output, session) {
     source_data <- shiny::reactive({
       if (identical(input$source, "Inspected checkpoint")) shiny::req(inspected())
-      else shiny::req(state$dataset)
+      else if (identical(input$source,"Before imputation")) {
+        d <- shiny::req(state$dataset)
+        a <- d$analysis_results$noise_correction
+        if (!is.null(a$corrected)) d <- .pv_set_matrix(d,a$corrected)
+        else if (!is.null(a$result_table)) {
+          vals <- a$result_table
+          names(vals)[1] <- "ID"
+          d <- .protvis_update_expression(d,vals)
+        } else shiny::validate(shiny::need(FALSE,"Run within-group processing first."))
+        d
+      } else shiny::req(state$dataset)
+    })
+    shiny::observeEvent(state$dataset$analysis_results$noise_correction$corrected,{
+      shiny::updateSelectInput(session,"source",selected="Before imputation")
+      shiny::updateSelectInput(session,"scale",selected="linear")
     })
     shiny::observeEvent(source_data()$sample_info, {
       fields <- names(source_data()$sample_info)
@@ -133,7 +147,7 @@ protvis_cumulative_abundance <- function(matrix, info, fields = "group",
       }
     })
     result <- shiny::reactiveVal()
-    shiny::observeEvent(list(state$workdir, input$source, inspected()), result(NULL), ignoreInit = TRUE)
+    shiny::observeEvent(list(state$workdir, state$dataset$metadata$object_name, input$source, inspected()), result(NULL), ignoreInit = TRUE)
     shiny::observeEvent(input$scale, {
       if (identical(input$scale, "log2")) shiny::updateCheckboxInput(session, "zeros", value = FALSE)
     })

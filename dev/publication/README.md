@@ -1,6 +1,6 @@
 # B73/Y12 publication reproduction
 
-Open **Project init → B73/Y12 workflow** and click **Run workflow**. The default uses the three [ProtVisDatabase 0.1.6 inputs](https://github.com/anhuikylin/ProtVisDatabase/tree/a58ab605f9d3bd08a2f7db21202b6e129e12446c/inst/extdata/studies/B73_Y12) and checks their identities before starting. No file upload or network access is needed after installation. The study run exports a ProtVis_dataset snapshot and preserves your active project. Choose **New project** for independent experiments with their own settings. To use copies of the study files, select upload or set PROTVIS_STUDY_DIR before starting and select Study folder.
+In **Project init → New project**, select **Maxquant_Export.xlsx** and click **Load selected built-in example**. This starts a new project with the bundled 30-channel input. Open **Pre-processing → Pipeline and export** and choose **Run full pipeline**. The same stages handle uploaded experiments. Inspect the stage tables under Pre-processing, Data summary → Overview, DEP analysis, Enrichment analysis and GSEA analysis. Select **Download stage results** for CSV and PDF files.
 
 The profile runs entirely in R. The fixed seed PCG64 stream and tie ordering are implemented in R for platform-independent replay.
 
@@ -29,7 +29,7 @@ The end-to-end script uses shiny::testServer to run the module, exercises missin
 
 ## Export analytical figures
 
-In **Project init → B73/Y12 workflow**, run the three study inputs. In **Figure export**, optionally select Supplemental_Tables.xlsx and choose **Download figures + data**. The workbook can also be used alone. **Download results** retains the fitted tables, analysis object and dataset snapshot. Figure export writes a separate ZIP with PDFs, plotting tables and Panels.txt. Supply new output paths.
+The regular pipeline exports CSV tables and plots under **Download stage results**. The default five-comparison example also includes analytical figures in Figures.zip. For additional phenotypes and metabolite measurements, the standalone developer tool accepts a supplemental workbook.
 
 ```r
 library(ProtVis)
