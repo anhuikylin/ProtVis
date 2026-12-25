@@ -1370,7 +1370,54 @@ overview_server <- function(id, shared_state) {
         )
         return(invisible(NULL))
       }
-      if (base::is.null(rv$transformed_matrix)) {
+      run_pub_umap <- function() {
+        pub_meta <- .pv_pub_design()
+        pub_ids <- pub_meta$sample_id
+        pub_s4 <- shared_state$dataset$analysis_results$noise_correction$corrected
+        if (!base::is.null(pub_s4) && base::all(pub_ids %in% base::colnames(pub_s4))) {
+          res <- .pf_embed(list(S4 = pub_s4))
+          base::attr(res, "pub_umap") <- TRUE
+          return(res)
+        }
+        mat <- rv$transformed_matrix
+        if (!base::is.null(mat) && base::all(pub_ids %in% base::colnames(mat))) {
+          m <- base::as.matrix(mat)
+          rn <- base::rownames(m)
+          if (!base::is.null(rn)) {
+            m <- m[!base::grepl("^REV__", rn), , drop = FALSE]
+          }
+          m <- m[, pub_ids, drop = FALSE]
+          ok <- base::rowSums(!base::is.finite(m)) == 0 & base::rowSums(m) > 0
+          m <- m[!base::is.na(ok) & ok, , drop = FALSE]
+          if (!base::nrow(m)) {
+            stop("No complete rows for manuscript 30-sample UMAP.")
+          }
+          had_seed <- base::exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+          if (had_seed) old_seed <- base::get(".Random.seed", envir = .GlobalEnv)
+          on.exit(
+            if (had_seed) {
+              base::assign(".Random.seed", old_seed, envir = .GlobalEnv)
+            } else if (base::exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+              base::rm(".Random.seed", envir = .GlobalEnv)
+            },
+            add = TRUE
+          )
+          base::set.seed(10086L)
+          coords <- umap::umap(base::t(m), config = umap::umap.defaults)$layout
+          res <- base::data.frame(
+            sample_id = base::colnames(m),
+            UMAP1 = coords[, 1],
+            UMAP2 = coords[, 2],
+            stringsAsFactors = FALSE
+          )
+          base::attr(res, "pub_umap") <- TRUE
+          return(res)
+        }
+        NULL
+      }
+
+      pub_s4 <- shared_state$dataset$analysis_results$noise_correction$corrected
+      if (base::is.null(rv$transformed_matrix) && base::is.null(pub_s4)) {
         shiny::showNotification(
           paste0(
             "The built-in UMAP preset requires Step4_data_transformed.rda. ",
@@ -1387,12 +1434,25 @@ overview_server <- function(id, shared_state) {
         value = 0.5,
         {
           result <- tryCatch(
-            run_archived_umap(
+            {
+              pub_res <- run_pub_umap()
+              if (!base::is.null(pub_res)) {
+                pub_res
+              } else {
+                if (base::is.null(rv$transformed_matrix)) {
+                  stop(paste0(
+                    "The built-in UMAP preset requires Step4_data_transformed.rda. ",
+                    "Run the Transformation step first."
+                  ))
+                }
+                run_archived_umap(
               rv$transformed_matrix,
               n_neighbors = input$dr_n_neighbors,
               min_dist = input$dr_min_dist,
               seed = input$dr_seed
-            ),
+                )
+              }
+            },
             error = function(e) {
               shiny::showNotification(
                 base::paste(
@@ -1458,7 +1518,15 @@ overview_server <- function(id, shared_state) {
           "Run UMAP to display the built-in preset."
         )
       )
-      print(
+      if (base::isTRUE(base::attr(DR_results$reproduction, "pub_umap"))) {
+        .pf_scatter(
+          DR_results$reproduction,
+          .pv_pub_design(),
+          c("UMAP 1", "UMAP 2"),
+          "4I UMAP"
+        )
+      } else {
+        print(
         plot_archived_umap(
           DR_results$reproduction,
           point_size = input$dr_point_size,
@@ -1476,6 +1544,7 @@ overview_server <- function(id, shared_state) {
           )
         )
       )
+      }
     })
 
     output$dr_download_pdf <- shiny::downloadHandler(
@@ -1488,7 +1557,22 @@ overview_server <- function(id, shared_state) {
       },
       content = function(file) {
         shiny::req(DR_results$reproduction)
-        grDevices::pdf(
+        if (base::isTRUE(base::attr(DR_results$reproduction, "pub_umap"))) {
+          grDevices::pdf(
+            file,
+            width = input$dr_plot_width,
+            height = input$dr_plot_height,
+            useDingbats = FALSE
+          )
+          .pf_scatter(
+            DR_results$reproduction,
+            .pv_pub_design(),
+            c("UMAP 1", "UMAP 2"),
+            "4I UMAP"
+          )
+          grDevices::dev.off()
+        } else {
+          grDevices::pdf(
           file,
           width = input$dr_plot_width,
           height = input$dr_plot_height
@@ -1512,6 +1596,7 @@ overview_server <- function(id, shared_state) {
           )
         )
         grDevices::dev.off()
+        }
       }
     )
 
