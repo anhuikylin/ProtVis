@@ -92,25 +92,30 @@ protvis_cumulative_abundance <- function(matrix, info, fields = "group",
   bslib::layout_sidebar(sidebar = bslib::sidebar(width = 340,
     shiny::selectInput(ns("source"), "Measurement source", c("Active matrix", "Before imputation", "Inspected checkpoint")),
     shiny::helpText("Use a pre-imputation matrix. Centered or row-shifted values cannot recover abundance shares."),
-    shiny::selectizeInput(ns("fields"), "4C · Count by", NULL, multiple = TRUE),
+    shiny::selectizeInput(ns("fields"), "Count by", NULL, multiple = TRUE),
     shiny::selectInput(ns("statistic"), "Count statistic", c("Detected in at least N replicates" = "minimum",
       "Maximum sample count" = "maximum", "Mean sample count" = "mean", "Median sample count" = "median")),
     shiny::numericInput(ns("minimum"), "Minimum detected replicates", 1, min = 1, step = 1),
     shiny::checkboxInput(ns("zeros"), "Treat zero as missing", TRUE),
     shiny::checkboxInput(ns("identified"), "Input represents identification evidence", FALSE),
-    shiny::selectizeInput(ns("pool"), "4D · Rank by", NULL, multiple = TRUE),
+    shiny::selectizeInput(ns("pool"), "Rank by", NULL, multiple = TRUE),
     shiny::selectInput(ns("scale"), "Intensity scale", c("Counts only" = "counts", "Linear" = "linear",
                                                         "Unshifted log2" = "log2")),
     shiny::selectInput(ns("agg"), "Across samples", c("Observed mean" = "mean", "Sum" = "sum")),
     shiny::actionButton(ns("run"), "Calculate · active runs saved", class = "btn-primary")),
     shiny::textOutput(ns("origin")),
-    bslib::layout_columns(
-      bslib::card(bslib::card_header("4C · Protein counts"), shiny::plotOutput(ns("counts")),
-                  shiny::downloadButton(ns("counts_csv"), "Count table")),
-      bslib::card(bslib::card_header("4D · Cumulative abundance"), shiny::plotOutput(ns("curves")),
-                  shiny::downloadButton(ns("curves_csv"), "Ranked proteins"))),
-    shiny::downloadButton(ns("samples_csv"), "Per-sample counts"),
-    shiny::downloadButton(ns("pdf"), "Vector PDF · 160 mm"))
+    bslib::navset_card_tab(
+      bslib::nav_panel("Protein counts",
+        shiny::plotOutput(ns("counts"),height="420px"),
+        shiny::downloadButton(ns("counts_csv"), "Count table"),
+        shiny::downloadButton(ns("samples_csv"), "Per-sample counts"),
+        shiny::downloadButton(ns("count_pdf"), "Download PDF")),
+      bslib::nav_panel("Cumulative abundance",
+        shiny::textOutput(ns("curve_note")),
+        shiny::plotOutput(ns("curves"),height="420px"),
+        shiny::tableOutput(ns("shares")),
+        shiny::downloadButton(ns("curves_csv"), "Ranked proteins"))),
+    shiny::downloadButton(ns("pdf"), "Export plots (PDF)"))
 }
 
 .pv_abundance_server <- function(id, state, inspected) {
@@ -132,6 +137,12 @@ protvis_cumulative_abundance <- function(matrix, info, fields = "group",
     shiny::observeEvent(state$dataset$analysis_results$noise_correction$corrected,{
       shiny::updateSelectInput(session,"source",selected="Before imputation")
       shiny::updateSelectInput(session,"scale",selected="linear")
+      if (.pv_example(state$dataset)) {
+        shiny::updateCheckboxInput(session,"identified",value=TRUE)
+        shiny::updateCheckboxInput(session,"zeros",value=FALSE)
+        shiny::updateSelectizeInput(session,"fields",selected="group")
+        shiny::updateSelectizeInput(session,"pool",selected="genotype")
+      }
     })
     shiny::observeEvent(source_data()$sample_info, {
       fields <- names(source_data()$sample_info)
@@ -141,13 +152,20 @@ protvis_cumulative_abundance <- function(matrix, info, fields = "group",
           candidates <- intersect(c("genotype", "accession", "condition"), fields)
           info <- source_data()$sample_info
           choices <- candidates[vapply(info[candidates], function(v) !anyNA(v) && length(unique(v)) > 1, logical(1))]
-          (choices %||% "group")[1]
+          if (length(choices)) choices[1] else "group"
         } else "group"
         shiny::updateSelectizeInput(session, key, choices = fields, selected = selected)
       }
     })
     result <- shiny::reactiveVal()
-    shiny::observeEvent(list(state$workdir, state$dataset$metadata$object_name, input$source, inspected()), result(NULL), ignoreInit = TRUE)
+    # Recording a run changes metadata, but must not erase the plot just computed.
+    inputs <- shiny::reactive({
+      d <- source_data()
+      list(state$workdir, input$source, d$metadata$project_key, d$expression_data, d$sample_info)
+    })
+    shiny::observeEvent(inputs(), {
+      if (!identical(inputs(), result()$inputs)) result(NULL)
+    }, ignoreInit = TRUE)
     shiny::observeEvent(input$scale, {
       if (identical(input$scale, "log2")) shiny::updateCheckboxInput(session, "zeros", value = FALSE)
     })
@@ -170,6 +188,10 @@ protvis_cumulative_abundance <- function(matrix, info, fields = "group",
       params$stage <- d$checkpoint_info$stage %||% d$process_info$active_stage
       params$object <- protvis_dataset_name(d)
       params$checkpoint <- d$checkpoint_info$latest_path
+      example <- .pv_example(d) && identical(input$source,"Before imputation")
+      panel <- if (example && identical(input$fields,"group") && isTRUE(input$identified) &&
+                   statistic=="minimum" && input$minimum==1) .pf_count_data(counts)
+      paired <- example && !is.null(curves) && identical(input$pool,"genotype")
       plots <- .pv_abundance_plots(counts, curves, label)
       if (is.null(curves)) plots$curves <- NULL
       if (identical(input$source, "Active matrix")) {
@@ -178,20 +200,46 @@ protvis_cumulative_abundance <- function(matrix, info, fields = "group",
             list(counts = counts, curves = curves, samples = samples)))
       }
       result(list(samples = samples, counts = counts, curves = curves, plots = plots,
+        panel = panel, paired = paired, inputs = inputs(),
         origin = paste(params$source, params$object, params$stage, label, statistic, input$scale, input$agg,
           if (input$source != "Active matrix") "Read-only preview" else "Saved run", sep = " · ")))
     }))
     output$origin <- shiny::renderText(shiny::req(result())$origin)
     for (name in c("counts", "curves")) local({
       key <- name
-      output[[key]] <- shiny::renderPlot(shiny::req(result())$plots[[key]])
+      output[[key]] <- shiny::renderPlot({
+        z <- shiny::req(result())
+        if (key=="counts" && !is.null(z$panel)) .pf_count_panel(z$panel)
+        else if (key=="curves" && z$paired) .pf_curve_panel(z$curves)
+        else print(shiny::req(z$plots[[key]]))
+      })
       output[[paste0(key, "_csv")]] <- shiny::downloadHandler(
         function() paste0(key, ".csv"), function(file) utils::write.csv(shiny::req(result())[[key]], file, row.names = FALSE))
+    })
+    output$curve_note <- shiny::renderText({
+      z <- shiny::req(result())
+      if (is.null(z$curves)) "Choose Linear or Unshifted log2 and calculate again."
+      else if (z$paired) "Calculated from reporter intensities. This curve differs from manuscript Figure 4D."
+    })
+    output$shares <- shiny::renderTable({
+      curves <- shiny::req(result()$curves)
+      do.call(rbind,lapply(split(curves,curves$group),function(z) {
+        ranks <- vapply(c(.5,.8,.9),function(cut) z$rank[which(z$cumulative >= cut)[1]],numeric(1))
+        data.frame(Group=z$group[1], Proteins_50=ranks[1], Proteins_80=ranks[2], Proteins_90=ranks[3])
+      }))
+    },digits=0)
+    output$count_pdf <- shiny::downloadHandler(function() "protein_counts.pdf",function(file) {
+      z <- shiny::req(result())
+      if (!is.null(z$panel)) return(.pf_abundance_pdf(file,z$panel))
+      ggplot2::ggsave(file,z$plots$counts,device="pdf",width=160,height=95,units="mm")
     })
     output$samples_csv <- shiny::downloadHandler(function() "sample_counts.csv", function(file)
       utils::write.csv(shiny::req(result())$samples, file, row.names = FALSE))
     output$pdf <- shiny::downloadHandler(function() "protein_abundance.pdf", function(file) {
-      plots <- shiny::req(result())$plots
+      z <- shiny::req(result())
+      if (!is.null(z$panel) && (z$paired || is.null(z$curves)))
+        return(.pf_abundance_pdf(file,z$panel,z$curves))
+      plots <- z$plots
       if (capabilities("cairo")) grDevices::cairo_pdf(file, width = 160/25.4, height = 85/25.4)
       else grDevices::pdf(file, width = 160/25.4, height = 85/25.4, useDingbats = FALSE)
       on.exit(grDevices::dev.off())

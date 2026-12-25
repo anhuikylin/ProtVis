@@ -239,22 +239,100 @@
   graphics::text(xx+4,-.47,counts)
 }
 
+# Match by group rather than by the incoming order of the sample columns.
+.pf_count_data <- function(counts) {
+  design <- unique(.pv_pub_design()[c("group", "genotype", "stage")])
+  if (nrow(counts) != nrow(design) || !setequal(design$group, counts$group))
+    stop("Expected the ten reporter groups for Figure 4C.")
+  data.frame(Accession = design$genotype, Tissue = sub("_.*", "", design$stage),
+    Stage = gsub("-", "\u2013", sub("^.*_", "", design$stage)),
+    Identified_Proteins = counts$proteins[match(design$group, counts$group)],
+    Fill_Color = c("#F1BCB0","#F6CCBC","#F7D9BC","#EFC1AE","#F8E3C8",
+                   "#BED1E6","#C5E3EE","#C2E3D9","#D2EAE5","#DDD8EC"),
+    Edge_Color = c("#C98576","#CE9683","#CCA582","#C48B76","#CCB18E",
+                   "#7D9AB8","#7FAEC2","#7BAFA0","#86B5AC","#9B93B8"))
+}
+
+.pf_count_panel <- function(tab) {
+  old <- graphics::par(mar=rep(0,4), xaxs="i", yaxs="i", lend="butt", ljoin="mitre")
+  on.exit(graphics::par(old))
+  graphics::plot.new()
+  graphics::plot.window(c(0,93.5),c(0,43),asp=1)
+  scale <- min(graphics::par("pin")*25.4/c(93.5,43))
+  text <- function(x,y,s,bold=FALSE,align=0,pt=7)
+    graphics::text(x,y,s,adj=c(align,.5),font=if (bold) 2 else 1,
+                   cex=pt*scale/graphics::par("ps"),col="black")
+  y <- function(i) 36.5-(i-.5)*2.75
+  text(1.5,41,"C",TRUE,pt=10)
+  text(c(7.5,21,29.5),39.8,c("Accession","Tissue","Stage"),TRUE)
+  text(7.5,y(c(3,8)),c("B73","Y12"),TRUE)
+  text(21,y(c(2,4.5,7,9.5)),rep(c("Root","Shoot"),2))
+  text(29.5,y(1:10),tab$Stage)
+  div <- y(c(3.5,5.5,8.5))
+  graphics::segments(c(21,7.5,21),div,38.9,div,lty=3,lwd=.6*scale,col="#848484")
+  n <- tab$Identified_Proteins
+  upper <- max(10000,ceiling(max(n)/2000)*2000)
+  x <- function(v) 39.5+49*v/upper
+  mid <- y(1:10)
+  graphics::rect(x(0),mid-1.1,x(n),mid+1.1,col=tab$Fill_Color,
+                 border=tab$Edge_Color,lwd=.7*scale)
+  inside <- n > upper*.2
+  if (any(inside)) text(x(n[inside])-.88,mid[inside],n[inside],align=1)
+  if (any(!inside)) text(x(n[!inside])+.88,mid[!inside],n[!inside])
+  ticks <- seq(0,upper,2000)
+  graphics::segments(x(0),9,x(upper),9,lwd=.75*scale)
+  graphics::segments(x(ticks),9,x(ticks),8.15,lwd=.75*scale)
+  text(x(ticks),6.35,ticks,align=.5)
+  text(x(upper/2),3,"Identified protein number",align=.5)
+}
+
+.pf_curve_panel <- function(curves) {
+  old <- graphics::par(mar=rep(0,4),xaxs="i",yaxs="i",lend="butt")
+  on.exit(graphics::par(old))
+  graphics::plot.new()
+  graphics::plot.window(c(0,66.5),c(0,43),asp=1)
+  scale <- min(graphics::par("pin")*25.4/c(66.5,43))
+  txt <- function(x,y,s,adj=.5,rot=0,pt=7,font=1)
+    graphics::text(x,y,s,adj=c(adj,.5),srt=rot,cex=scale*pt/graphics::par("ps"),font=font)
+  txt(36.7,40,"Cumulative abundance",font=2)
+  x <- function(v) 12.7+48*v/max(10000,max(curves$rank))
+  y <- function(v) 10.2+25*v
+  graphics::rect(11,9,62.5,36.5,lwd=.75*scale)
+  graphics::segments(11,y(0:1),62.5,y(0:1),lty=3,lwd=.7*scale)
+  ticks <- seq(0,10000,2000)
+  graphics::segments(x(ticks),9,x(ticks),8.2,lwd=.75*scale)
+  txt(x(ticks),6.35,ticks)
+  yt <- seq(0,1,.2)
+  graphics::segments(10.2,y(yt),11,y(yt),lwd=.75*scale)
+  txt(9.7,y(yt),sprintf("%.1f",yt),1)
+  txt(36.7,3,"Proteins ranked high to low")
+  txt(2.5,22.75,"Cumulative abundance",rot=90)
+  for (i in 1:2) {
+    key <- c("B73","Y12")[i]
+    z <- curves[curves$group==key,]
+    col <- c("#BD6D55","#57668B")[i]
+    graphics::lines(x(z$rank),y(z$cumulative),col=col,lty=i,lwd=scale)
+    graphics::segments(39,23-3*i,45,23-3*i,col=col,lty=i,lwd=scale)
+    txt(46.5,23-3*i,key,0)
+  }
+}
+
+.pf_abundance_pdf <- function(file, panel, curves=NULL) {
+  w <- if (is.null(curves)) 93.5 else 160
+  if (capabilities("cairo")) grDevices::cairo_pdf(file,width=w/25.4,height=43/25.4,
+    family="Arial",pointsize=7)
+  else grDevices::pdf(file,width=w/25.4,height=43/25.4,pointsize=7,useDingbats=FALSE)
+  on.exit(grDevices::dev.off())
+  if (!is.null(curves)) graphics::layout(matrix(1:2,1),widths=c(93.5,66.5))
+  .pf_count_panel(panel)
+  if (!is.null(curves)) .pf_curve_panel(curves)
+}
+
 .pf_qc <- function(x,counts,curve) {
   graphics::par(mfrow=c(3,2),mar=c(4.6,3.9,2.1,1.6),mgp=c(2.25,.55,0),cex=.91)
   cols <- .pf_cols[match(x$samples$genotype,c("B73","Y12"))]
-  labs <- sub("^(B73|Y12)_","",counts$group)
-  at <- graphics::barplot(counts$proteins,col=rep(.pf_cols,each=5),border=NA,ylim=c(0,max(counts$proteins)*1.23),
-       main="4C   Protein counts",ylab="Proteins")
-  graphics::text(at,counts$proteins+max(counts$proteins)*.05,counts$proteins,cex=.64)
-  graphics::text(at,-max(counts$proteins)*.04,sub("Shoot_","S ",sub("Root_","R ",labs)),srt=52,adj=1,cex=.72,xpd=NA)
-  graphics::legend("top",c("B73","Y12"),fill=.pf_cols,bty="n",horiz=TRUE,cex=.79)
-  graphics::plot(NA,xlim=c(0,max(curve$rank)),ylim=c(0,1),xlab="Protein rank",ylab="Cumulative share",
-       main="4D   Cumulative abundance",bty="l")
-  for (i in 1:2) {
-    u <- curve[curve$group==c("B73","Y12")[i],]
-    graphics::lines(u$rank,u$cumulative,col=.pf_cols[i],lwd=1.5)
-  }
-  graphics::legend("bottomright",c("B73","Y12"),lty=1,col=.pf_cols,bty="n")
+  .pf_count_panel(.pf_count_data(counts))
+  .pf_curve_panel(curve)
   for (key in c("S4","S5")) {
     m <- x[[key]]
     graphics::image(seq_len(ncol(m)),seq_len(nrow(m)),t(is.na(m)*1),zlim=c(0,1),useRaster=TRUE,

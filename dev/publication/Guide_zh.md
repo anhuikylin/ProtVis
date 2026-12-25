@@ -53,7 +53,8 @@ run_ProtVis()
 
 ## 4. 统计蛋白与检查样本
 
-- **Data summary → Protein counts & cumulative abundance**。选择 **Before imputation** 和 **Linear**，按 group 统计，最少检出 1 个重复，按 genotype 排序并选择 Observed mean。点击 Calculate，分别下载蛋白数量、累积丰度和 PDF，对应图 4C、4D。
+- **Data summary → Protein abundance → Protein counts**。在完成 Within-group Processing 后，选择 Before imputation、Count by = group、Detected in at least N replicates，N = 1。取消 Treat zero as missing，勾选 Input represents identification evidence。点击 Calculate。图 4C 统计每组至少一个重复中有定量值的唯一蛋白，分组顺序为 Root VE、V1–V2、V4，Shoot VE–V2、V4–V8。B73 为 9761、9760、9760、9761、9760，Y12 为 8861、8865、8836、8850、8820。点击 Download PDF 下载单图，Count table 下载组统计。
+- **Cumulative abundance**。选择 Linear、Rank by = genotype 和 Observed mean，重新计算后可查看按平均丰度排序的累积曲线及达到 50%、80%、90% 总信号所需的蛋白数。现有报告离子矩阵算出的曲线与论文图 4D 不一致，尚需核对原图使用的丰度数据。
 - **Data summary → Overview**。保留 **PCA subsets = Auto**，勾选 **Calculate UMAP**，点击 **Run PCA, UMAP and correlation**。依次查看 Pearson、Root、Shoot 和 UMAP。选择 **Result → Pearson** 查看图 4J。30 × 30 矩阵按 B73、Y12 排列，各自先 Root 后 Shoot，同一时期的三个重复相邻。点击 **Download PDF** 或 **Download CSV** 导出。Figures.zip 中的 Fig4J_Pearson.csv 与热图顺序一致，S7.csv 保留原始顺序。色标范围为 −0.5 至 1.0，低于下限的数值在图中显示为最深蓝色，CSV 保留原值。Root 的 PC1 和 PC2 方差解释率为 43.1% 和 12.6%，Shoot 为 47.2% 和 18.9%。分组织比例可在整套结果的 Figures.zip 中核对。
 
 ## 5. 差异蛋白及富集分析

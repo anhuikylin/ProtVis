@@ -1249,7 +1249,7 @@ app_ui <- function(request) {
           icon = bsicons::bs_icon("speedometer2"), protvis_dashboard_ui("project_dashboard")),
         bslib::nav_panel("Dataset explorer", .pv_explorer_ui("explorer")),
         bslib::nav_panel("Overview", icon = bsicons::bs_icon("clipboard-data"), .pv_results_ui("dimensionality_reduction", overview_ui("overview"))),
-        bslib::nav_panel("Protein counts & cumulative abundance", .pv_abundance_ui("abundance"))
+        bslib::nav_panel("Protein abundance", .pv_abundance_ui("abundance"))
       ),
       bslib::nav_menu(
         "Downstream analysis",

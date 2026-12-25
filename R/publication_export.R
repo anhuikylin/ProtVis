@@ -7,7 +7,9 @@
     utils::write.csv(obj,file.path(d,paste0(name,".csv")),row.names=FALSE,na="")
   }
   pdf <- function(name,w,h,draw) {
-    grDevices::pdf(file.path(d,paste0(name,".pdf")),width=w,height=h,
+    if (name == "Fig4C-H_QC" && capabilities("cairo"))
+      grDevices::cairo_pdf(file.path(d,paste0(name,".pdf")),width=w,height=h,pointsize=10,family="Arial")
+    else grDevices::pdf(file.path(d,paste0(name,".pdf")),width=w,height=h,
       pointsize=10,useDingbats=FALSE,title=name)
     on.exit(grDevices::dev.off())
     force(draw)
@@ -15,8 +17,13 @@
   }
   notes <- c("Analytical panels only. Sampling diagrams and experimental photographs are not generated.")
   if(!is.null(x)) {
-    counts <- protvis_group_counts(x$S4,x$samples)
+    counts <- protvis_group_counts(x$S4,x$samples,zero_missing=FALSE)
+    panel <- .pf_count_data(counts)
+    csv("Fig4C",panel)
+    .pf_abundance_pdf(file.path(d,"Fig4C.pdf"),panel)
+    files <- c(files,"Fig4C")
     curve <- protvis_cumulative_abundance(x$S4,x$samples,fields="genotype")
+    notes <- c(notes,"Cumulative abundance uses observed means by genotype. This curve differs from the manuscript panel D.")
     csv("Fig4C_counts",counts)
     csv("Fig4D_cumulative",curve)
     for(k in c("samples","S4","S5","S6","S7","S9","ORA")) csv(k,x[[k]])

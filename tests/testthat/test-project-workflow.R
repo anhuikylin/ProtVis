@@ -160,3 +160,37 @@ test_that("offline demo selection preserves source files and resets stale previe
     expect_equal(state$dataset$metadata$data_level, "Precursor")
   })
 })
+
+test_that("Figure 4C uses observed counts and aligns shuffled group names", {
+  info <- .pv_pub_design()
+  x <- matrix(NA_real_, 3, 30, dimnames = list(letters[1:3], info$sample_id))
+  x[1,] <- 1
+  x[2,c(1,6)] <- 3
+  x[3,15] <- 0
+  tab <- protvis_group_counts(x, info, zero_missing = FALSE)
+  panel <- .pf_count_data(tab[10:1,])
+  expect_identical(panel$Identified_Proteins, c(2L,1L,1L,1L,2L,rep(1L,5)))
+  expect_identical(panel$Accession, rep(c("B73","Y12"),each=5))
+  expect_identical(panel$Tissue, rep(c(rep("Root",3),rep("Shoot",2)),2))
+  expect_error(.pf_count_data(tab[-1,]),"ten reporter groups")
+})
+
+test_that("Protein counts use the pre-imputation matrix after normalization", {
+  design <- .pv_pub_design()
+  x <- matrix(1, 3, 30, dimnames=list(letters[1:3],design$sample_id))
+  d <- create_protvis_dataset(x, sample_info=design, metadata=list(reporter_example=TRUE))
+  x[1,design$group=="Y12_Root_VE"] <- NA
+  d$analysis_results$noise_correction <- list(corrected=x)
+  shared <- shiny::reactiveValues(dataset=d,workdir=tempfile())
+  shiny::testServer(.pv_abundance_server,args=list(state=shared,inspected=shiny::reactiveVal(NULL)),{
+    session$setInputs(source="Before imputation",scale="linear",pool="genotype",
+      fields="group",minimum=1,statistic="minimum",identified=TRUE,zeros=FALSE,agg="mean")
+    session$setInputs(run=1)
+    expect_equal(result()$panel$Identified_Proteins[6],2)
+    expect_identical(state$dataset$expression_data,d$expression_data)
+    expect_true(file.size(output$count_pdf)>0)
+    session$setInputs(scale="counts",run=2)
+    expect_null(result()$curves)
+    expect_equal(result()$panel$Identified_Proteins[6],2)
+  })
+})
