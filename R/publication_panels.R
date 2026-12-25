@@ -467,3 +467,391 @@
   at <- if (ncol(vals) >= 30L) c(1, 5, 10, 15, 20, 25, 30) else seq_len(ncol(vals))
   graphics::axis(1, at = at)
 }
+.pf_ora_short_label <- function(term, pathway) {
+  map <- c(
+    map00040 = "Pentose &\nglucuronate",
+    map00940 = "Phenylpropanoid\nbiosynthesis",
+    map00052 = "Galactose\nmetabolism",
+    map09109 = "Terpenoids &\npolyketides",
+    map00902 = "Monoterpenoid\nbiosynthesis",
+    map00480 = "Glutathione\nmetabolism",
+    map09110 = "Other secondary\nmetabolites",
+    map00061 = "Fatty acid\nbiosynthesis",
+    map09191 = "Unclassified:\nmetabolism",
+    map01004 = "Lipid biosynthesis\nproteins"
+  )
+  out <- unname(map[as.character(term)])
+  miss <- is.na(out) | !nzchar(out)
+  if (any(miss)) {
+    raw <- as.character(pathway[miss])
+    out[miss] <- vapply(raw, function(s) {
+      paste(strwrap(s, width = 20), collapse = "\n")
+    }, character(1L))
+  }
+  out
+}
+      
+.pf_ora_pub <- function(d, group_view = "Shoot", show_all = FALSE) {
+  if (!is.data.frame(d) || !nrow(d)) {
+    .pf_canvas(0:1, 0:1)
+    graphics::text(0.5, 0.5, "No enriched pathways with adjusted P < 0.05")
+    return(invisible(NULL))
+  }
+  if ("adjusted" %in% names(d)) {
+    d <- d[is.finite(d$adjusted) & d$adjusted < 0.05, , drop = FALSE]
+  }
+  if (!nrow(d)) {
+    .pf_canvas(0:1, 0:1)
+    graphics::text(0.5, 0.5, "No enriched pathways with adjusted P < 0.05")
+    return(invisible(NULL))
+  }
+  all_stages <- unique(as.character(d$stage))
+  if (identical(group_view, "Shoot")) {
+    stages <- c("Shoot_VE-V2", "Shoot_V4-V8")
+    stages <- stages[stages %in% all_stages]
+    if (!length(stages)) stages <- all_stages[startsWith(all_stages, "Shoot")]
+  } else if (identical(group_view, "Root")) {
+    stages <- c("Root_VE", "Root_V1-V2", "Root_V4")
+    stages <- stages[stages %in% all_stages]
+    if (!length(stages)) stages <- all_stages[startsWith(all_stages, "Root")]
+  } else {
+    pref <- c("Root_VE", "Root_V1-V2", "Root_V4", "Shoot_VE-V2", "Shoot_V4-V8")
+    stages <- c(pref[pref %in% all_stages], setdiff(all_stages, pref))
+  }
+  d <- d[d$stage %in% stages, , drop = FALSE]
+  if (!nrow(d)) {
+    .pf_canvas(0:1, 0:1)
+    graphics::text(0.5, 0.5, paste("No significant pathways in", group_view))
+    return(invisible(NULL))
+  }
+  dirs <- unique(as.character(d$direction))
+  left_dir <- if ("B73" %in% dirs) "B73" else if ("Up" %in% dirs) "Up" else dirs[1L]
+  right_dir <- if ("Y12" %in% dirs) "Y12" else if ("Down" %in% dirs) "Down" else setdiff(dirs, left_dir)[1L]
+  left_lab <- if (identical(left_dir, "B73")) "B73-enriched" else paste0(left_dir, "-enriched")
+  right_lab <- if (!is.na(right_dir) && identical(right_dir, "Y12")) "Y12-enriched" else if (!is.na(right_dir)) paste0(right_dir, "-enriched") else ""
+
+  dl <- d[d$direction == left_dir, , drop = FALSE]
+  dr <- if (!is.na(right_dir)) d[d$direction == right_dir, , drop = FALSE] else d[0, , drop = FALSE]
+
+  if (identical(group_view, "Root") && !isTRUE(show_all)) {
+    curated_l <- c("map00940", "map00040", "map00052", "map09110", "map00061")
+    curated_r <- c("map00940", "map09109")
+    if (any(dl$term %in% curated_l)) dl <- dl[dl$term %in% curated_l, , drop = FALSE]
+    if (any(dr$term %in% curated_r)) dr <- dr[dr$term %in% curated_r, , drop = FALSE]
+  }
+
+  order_terms <- function(sub, pref) {
+    if (!nrow(sub)) return(character(0))
+    u <- unique(as.character(sub$term))
+    rest <- setdiff(u, pref)
+    if (length(rest)) {
+      ord <- order(vapply(rest, function(k) min(sub$adjusted[sub$term == k]), numeric(1L)))
+      rest <- rest[ord]
+    }
+    c(pref[pref %in% u], rest)
+  }
+  pref_l <- if (identical(group_view, "Shoot")) {
+    c("map00040", "map00940", "map00052")
+  } else {
+    c("map00940", "map00040", "map00052", "map09110", "map00061")
+  }
+  pref_r <- if (identical(group_view, "Shoot")) {
+    c("map00940", "map09109", "map00902", "map00480")
+  } else {
+    c("map00940", "map09109")
+  }
+  terms_l <- order_terms(dl, pref_l)
+  terms_r <- order_terms(dr, pref_r)
+  n_rows <- max(length(terms_l), length(terms_r), 1L)
+  n_st <- length(stages)
+
+  old <- graphics::par(mar = c(0.6, 0.4, 0.6, 0.6), xaxs = "i", yaxs = "i")
+  on.exit(graphics::par(old), add = TRUE)
+  graphics::plot.new()
+  graphics::plot.window(xlim = c(0, 100), ylim = c(0, 100))
+
+  # Main box coordinates
+  bx0 <- 26; bx1 <- 98; by0 <- 11; by1 <- 91
+  bmid <- (bx0 + bx1) / 2
+  graphics::rect(bx0, by0, bx1, by1, border = "black", lwd = 1.2, col = "white")
+  graphics::segments(bmid, by0, bmid, by1, col = "#B8C0C8", lty = 2, lwd = 0.9)
+  graphics::text((bx0 + bmid) / 2, by1 + 4.2, left_lab, cex = 0.95, font = 1)
+  if (nzchar(right_lab)) {
+    graphics::text((bmid + bx1) / 2, by1 + 4.2, right_lab, cex = 0.95, font = 1)
+  }
+
+  # Stage x coordinates on left and right halves
+  pad_x <- if (n_st <= 2L) 8.5 else 5.5
+  xl <- seq(bx0 + pad_x, bmid - pad_x, length.out = n_st)
+  xr <- seq(bmid + pad_x, bx1 - pad_x, length.out = n_st)
+  st_lab <- if (group_view %in% c("Shoot", "Root")) sub("^[^_]+_", "", stages) else gsub("_", "\n", stages)
+  for (i in seq_along(stages)) {
+    graphics::segments(xl[i], by0, xl[i], by0 - 1.6, col = "black", lwd = 0.9)
+    graphics::text(xl[i], by0 - 4.8, st_lab[i], cex = if (n_st > 3L) 0.68 else 0.85)
+    graphics::segments(xr[i], by0, xr[i], by0 - 1.6, col = "black", lwd = 0.9)
+    graphics::text(xr[i], by0 - 4.8, st_lab[i], cex = if (n_st > 3L) 0.68 else 0.85)
+  }
+
+  # Color palette (p.adjust: 0.00 dark blue -> 0.05 pale blue)
+  pal <- grDevices::colorRampPalette(c("#084594", "#2171B5", "#6BAED6", "#C6DBEF", "#EFF3FF"))(101)
+  col_of <- function(p) {
+    idx <- 1L + round(100 * pmin(pmax(p, 0), 0.05) / 0.05)
+    pal[idx]
+  }
+  cex_of <- function(cnt) {
+    1.15 + 2.15 * sqrt(pmax(cnt, 1) / 40)
+  }
+
+  # Row y positions
+  ys <- seq(by1 - 7.5, by0 + 13.0, length.out = n_rows)
+  if (n_rows == 1L) ys <- (by0 + by1) / 2 + 4
+  lbl_drop <- if (n_rows >= 5L) 7.6 else 9.2
+
+  draw_half <- function(sub, terms, xs, xmid) {
+    for (r_i in seq_along(terms)) {
+      tm <- terms[r_i]
+      rows <- sub[sub$term == tm, , drop = FALSE]
+      y_pos <- ys[r_i]
+      for (k in seq_len(nrow(rows))) {
+        j <- match(rows$stage[k], stages)
+        if (!is.na(j)) {
+          graphics::points(xs[j], y_pos, pch = 16, col = col_of(rows$adjusted[k]),
+                           cex = cex_of(rows$hits[k]))
+        }
+      }
+      pw <- rows$pathway[1L]
+      graphics::text(xmid, y_pos - lbl_drop, .pf_ora_short_label(tm, pw),
+                     cex = if (n_rows >= 5L) 0.74 else 0.80, lineheight = 0.95)
+    }
+  }
+  draw_half(dl, terms_l, xl, (bx0 + bmid) / 2)
+  draw_half(dr, terms_r, xr, (bmid + bx1) / 2)
+
+  # Left legend: Count
+  graphics::text(11.5, 86, "Count", cex = 0.92, font = 1)
+  cnts <- c(10, 20, 30, 40)
+  cy <- c(77, 68, 59, 50)
+  for (i in seq_along(cnts)) {
+    graphics::points(7.2, cy[i], pch = 21, bg = "white", col = "black",
+                     lwd = 1.0, cex = cex_of(cnts[i]))
+    graphics::text(13.2, cy[i], as.character(cnts[i]), adj = 0, cex = 0.82)
+  }
+
+  # Left legend: p.adjust colorbar
+  graphics::text(11.5, 41.5, "p.adjust", cex = 0.92, font = 1)
+  cb_y0 <- 13; cb_y1 <- 36.5; cb_x0 <- 5.2; cb_x1 <- 10.6
+  yy <- seq(cb_y0, cb_y1, length.out = 102)
+  graphics::rect(cb_x0, yy[-102], cb_x1, yy[-1], col = pal, border = NA)
+  graphics::rect(cb_x0, cb_y0, cb_x1, cb_y1, border = "black", lwd = 0.8)
+  ticks <- seq(0, 0.05, by = 0.01)
+  ty <- seq(cb_y0, cb_y1, length.out = length(ticks))
+  graphics::text(cb_x1 + 1.8, ty, sprintf("%.2f", ticks), adj = 0, cex = 0.78)
+  invisible(NULL)
+}     
+
+.pf_gsea_one <- function(rank_vec, metric_vec, es_curve, hit_ranks, stats_row,
+                         stage_title, left_grp = "B73", right_grp = "Y12",
+                         show_ylab = TRUE, show_xlab = TRUE) {
+  n <- length(rank_vec)
+  max_m <- max(abs(metric_vec), na.rm = TRUE)
+  if (!is.finite(max_m) || max_m <= 0) max_m <- 1
+  y_lim_top <- if (max_m > 7) 10 else 6
+  strip_lo <- y_lim_top * 0.95
+  strip_hi <- y_lim_top * 1.48
+
+  # Top panel: Ranked metric + red-white-blue strip
+  graphics::par(mar = c(0.4, if (show_ylab) 4.0 else 1.8, 2.0, 0.8),
+                mgp = c(2.4, 0.6, 0), xaxs = "i", yaxs = "i")
+  graphics::plot(NA, xlim = c(0, n), ylim = c(-y_lim_top * 1.15, strip_hi),
+                 xaxt = "n", yaxt = "n", xlab = "", ylab = "", bty = "o")
+  grid_x <- seq(2500, n, by = 2500)
+  if (length(grid_x)) graphics::abline(v = grid_x, col = "#E5E7EB", lwd = 0.7)
+  y_ticks_top <- if (y_lim_top >= 10) c(-10, 0, 10) else c(-5, 0, 5)
+  graphics::axis(2, at = y_ticks_top, las = 1, cex.axis = 0.82)
+  graphics::axis(1, at = seq(0, n, by = 2500), labels = FALSE, tcl = -0.3)
+  if (show_ylab) graphics::mtext("Ranked metric", side = 2, line = 2.6, cex = 0.85)
+  graphics::mtext(stage_title, side = 3, line = 0.4, cex = 0.92)
+
+  # Downsample metric for fast polygon rendering
+  idx <- unique(round(seq(1, n, length.out = min(n, 800L))))
+  mx <- rank_vec[idx]
+  my <- pmin(pmax(metric_vec[idx], -y_lim_top * 1.1), strip_lo * 0.95)
+  graphics::polygon(c(mx[1L], mx, mx[length(mx)]), c(0, my, 0),
+                    col = "#BDBDBD", border = NA)
+  graphics::abline(h = 0, col = "black", lwd = 0.9)
+
+  # Red-white-blue gradient bar aligned to zero crossing
+  zero_pos <- which(metric_vec <= 0)[1L]
+  if (is.na(zero_pos)) zero_pos <- round(n / 2)
+  nb <- 200L
+  bx <- seq(0, n, length.out = nb + 1L)
+  mid_x <- (bx[-1L] + bx[-(nb + 1L)]) / 2
+  pos_pal <- grDevices::colorRampPalette(c("#D95338", "#F4A582", "#FFFFFF"))(101)
+  neg_pal <- grDevices::colorRampPalette(c("#FFFFFF", "#92C5DE", "#2B7BBA"))(101)
+  bar_cols <- vapply(mid_x, function(xx) {
+    if (xx <= zero_pos) {
+      f <- if (zero_pos > 1) xx / zero_pos else 1
+      pos_pal[1L + round(100 * pmin(pmax(f, 0), 1))]
+    } else {
+      f <- if (n > zero_pos) (xx - zero_pos) / (n - zero_pos) else 1
+      neg_pal[1L + round(100 * pmin(pmax(f, 0), 1))]
+    }
+  }, character(1L))
+  graphics::rect(bx[-(nb + 1L)], strip_lo, bx[-1L], strip_hi, col = bar_cols, border = NA)
+  graphics::box(lwd = 1.0)
+
+  # Bottom panel: Running ES + hit ticks + stats
+  es_min <- min(es_curve, 0, na.rm = TRUE)
+  es_max <- max(es_curve, 0, na.rm = TRUE)
+  if (es_min < -0.35 && es_max < 0.25) {
+    yl <- c(-0.62, 0.28)
+    yt <- c(-0.6, -0.4, -0.2, 0.0, 0.2)
+    tick_h <- 0.09
+  } else {
+    pad <- max(abs(c(es_min, es_max)), 0.35)
+    yl <- c(-max(0.45, pad * 1.25), max(0.42, pad * 1.35))
+    yt <- pretty(yl, n = 5)
+    tick_h <- diff(yl) * 0.10
+  }
+  graphics::par(mar = c(if (show_xlab) 3.4 else 1.4, if (show_ylab) 4.0 else 1.8, 0.3, 0.8),
+                mgp = c(2.2, 0.6, 0), xaxs = "i", yaxs = "i")
+  graphics::plot(NA, xlim = c(0, n), ylim = yl, xaxt = "n", yaxt = "n",
+                 xlab = "", ylab = "", bty = "o")
+  if (length(grid_x)) graphics::abline(v = grid_x, col = "#E5E7EB", lwd = 0.7)
+  graphics::axis(2, at = yt, las = 1, cex.axis = 0.82)
+  graphics::axis(1, at = seq(0, n, by = 2500), cex.axis = 0.82)
+  if (show_ylab) graphics::mtext("Running ES", side = 2, line = 2.6, cex = 0.85)
+  if (show_xlab) graphics::mtext("Rank in ordered gene list", side = 1, line = 2.2, cex = 0.85)
+
+  graphics::abline(h = 0, col = "black", lwd = 0.8)
+  if (length(hit_ranks)) {
+    graphics::segments(hit_ranks, 0, hit_ranks, tick_h, col = "black", lwd = 0.65)
+  }
+  graphics::lines(rank_vec, es_curve, col = "#1B7A3D", lwd = 2.0)
+
+  graphics::text(n * 0.03, yl[2L] - diff(yl) * 0.09, left_grp,
+                 col = "#C0392B", font = 2, adj = 0, cex = 0.92)
+  graphics::text(n * 0.97, yl[1L] + diff(yl) * 0.09, right_grp,
+                 col = "#1F6FA8", font = 2, adj = 1, cex = 0.92)
+
+  es_v <- as.numeric(stats_row$ES[1L])
+  nes_v <- as.numeric(stats_row$NES[1L])
+  p_v <- as.numeric(stats_row$P[1L])
+  fmt_p <- if (!is.finite(p_v)) "NA" else if (p_v < 0.01) sprintf("%.4f", p_v) else if (p_v < 0.02) sprintf("%.4f", p_v) else sprintf("%.3f", p_v)
+  stat_txt <- paste(
+    sprintf("ES = %+.3f", es_v),
+    sprintf("NES = %+.2f", nes_v),
+    paste0("P = ", fmt_p),
+    sep = "\n"
+  )
+  stat_txt <- gsub("= \\+-", "= -", stat_txt)
+  if (es_v < 0) stat_txt <- sub("ES = \\+", "ES = ", stat_txt)
+  if (nes_v < 0) stat_txt <- sub("NES = \\+", "NES = ", stat_txt)
+  graphics::text(n * 0.03, yl[1L] + diff(yl) * 0.22, stat_txt,
+                 adj = c(0, 0.5), cex = 0.84, lineheight = 1.15)
+  graphics::box(lwd = 1.0)
+}
+
+.pf_gsea_pub <- function(d, pathway = NULL, stage = "Both") {
+  r <- d$analysis_results
+  gsea <- r$enrichment$GSEA
+  if (is.null(gsea) || !length(gsea)) {
+    .pf_canvas(0:1, 0:1)
+    graphics::text(0.5, 0.5, "Run GSEA to display enrichment plots.")
+    return(invisible(NULL))
+  }
+  avail_stages <- names(gsea)
+  all_scores <- do.call(rbind, lapply(avail_stages, function(st) gsea[[st]]$scores))
+  avail_terms <- unique(as.character(all_scores$term))
+  if (is.null(pathway) || !nzchar(pathway)) pathway <- avail_terms[1L]
+  terms_to_plot <- if (identical(pathway, "ALL_6")) avail_terms else intersect(pathway, avail_terms)
+  if (!length(terms_to_plot)) terms_to_plot <- avail_terms[1L]
+
+  stages_to_plot <- if (identical(stage, "Both") || identical(pathway, "ALL_6")) {
+    avail_stages
+  } else {
+    intersect(stage, avail_stages)
+  }
+  if (!length(stages_to_plot)) stages_to_plot <- avail_stages
+
+  term_names <- c(
+    M00039 = "Monolignol biosynthesis",
+    M00137 = "Flavanone biosynthesis",
+    map00940 = "Phenylpropanoid biosynthesis"
+  )
+  get_metric <- function(st) {
+    dep_tbl <- r$differential_analysis$tables[[st]]
+    if (is.data.frame(dep_tbl) && all(c("ID", "logFC") %in% names(dep_tbl))) {
+      fc <- stats::setNames(as.numeric(dep_tbl$logFC), as.character(dep_tbl$ID))
+      o <- .pv_pub_order(fc)
+      return(list(ids = names(fc)[o], metric = unname(fc[o])))
+    }
+    n_c <- nrow(gsea[[st]]$curves)
+    list(ids = as.character(seq_len(n_c)), metric = seq(5, -5, length.out = n_c))
+  }
+
+  nr <- length(terms_to_plot)
+  nc <- length(stages_to_plot)
+  old_par <- graphics::par(no.readonly = TRUE)
+  on.exit({
+    graphics::layout(1)
+    graphics::par(old_par)
+  }, add = TRUE)
+
+  # Build layout matrix: each pathway row has 2 sub-rows (top metric + bottom ES)
+  mat <- matrix(seq_len(2L * nr * nc), nrow = 2L * nr, ncol = nc, byrow = FALSE)
+  # Reorder so each (term_row, stage_col) draws top then bottom consecutively
+  idx <- 1L
+  for (ri in seq_len(nr)) {
+    for (ci in seq_len(nc)) {
+      mat[2L * ri - 1L, ci] <- idx
+      mat[2L * ri, ci] <- idx + 1L
+      idx <- idx + 2L
+    }
+  }
+  heights <- rep(c(0.30, 0.70), nr)
+  graphics::layout(mat, heights = heights)
+  graphics::par(oma = c(0.6, 0.4, if (nr == 1L) 2.2 else 0.8, 0.4))
+
+  for (ri in seq_len(nr)) {
+    tm <- terms_to_plot[ri]
+    tm_title <- if (tm %in% names(term_names)) unname(term_names[tm]) else tm
+    for (ci in seq_len(nc)) {
+      st <- stages_to_plot[ci]
+      g <- gsea[[st]]
+      met <- get_metric(st)
+      es_curve <- as.numeric(g$curves[[tm]])
+      n <- length(es_curve)
+      if (length(met$metric) != n) {
+        met$metric <- seq(5, -5, length.out = n)
+      }
+      hits <- g$hits
+      hit_ranks <- if (is.data.frame(hits) && nrow(hits)) {
+        hits$rank[hits$term == tm]
+      } else {
+        integer(0)
+      }
+      st_row <- g$scores[g$scores$term == tm, , drop = FALSE]
+      st_lab <- gsub("_", " ", st)
+      if (nr > 1L) st_lab <- paste0(tm_title, " · ", st_lab)
+      .pf_gsea_one(
+        rank_vec = seq_len(n),
+        metric_vec = met$metric,
+        es_curve = es_curve,
+        hit_ranks = hit_ranks,
+        stats_row = st_row,
+        stage_title = st_lab,
+        left_grp = if (isTRUE(r$differential_analysis$legacy)) "B73" else "Up",
+        right_grp = if (isTRUE(r$differential_analysis$legacy)) "Y12" else "Down",
+        show_ylab = (ci == 1L),
+        show_xlab = (ri == nr)
+      )
+    }
+  }
+  if (nr == 1L) {
+    tm <- terms_to_plot[1L]
+    tm_title <- if (tm %in% names(term_names)) unname(term_names[tm]) else tm
+    graphics::mtext(tm_title, side = 3, outer = TRUE, font = 2, cex = 1.05, line = 0.4)
+  }
+  invisible(NULL)
+}        
