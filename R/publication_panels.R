@@ -429,3 +429,41 @@
   on.exit(grDevices::dev.off())
   .pf_corr(m)
 }
+.pf_is_pub_corr <- function(m) {
+  if (!is.matrix(m) || any(!is.finite(m))) return(FALSE)
+  ids <- .pv_pub_design()$sample_id
+  identical(dim(m), c(length(ids), length(ids))) &&
+    setequal(rownames(m), ids) && setequal(colnames(m), ids)
+}
+
+.pf_dist_panel <- function(vals, meta, stage = "normalization") {
+  design <- .pv_pub_design()
+  ids <- design$sample_id[design$sample_id %in% colnames(vals)]
+  if (length(ids)) vals <- vals[, ids, drop = FALSE]
+  gt <- meta$genotype[match(colnames(vals), meta$sample_id)]
+  cols <- .pf_cols[match(gt, c("B73", "Y12"))]
+  cols[is.na(cols)] <- "#a6d4cf"
+  title <- switch(
+    stage,
+    imputation = "4G   Before normalization",
+    normalization = "4H   After normalization",
+    noise_correction = "Within-group intensities",
+    transformation = "Transformed intensities",
+    "Normalized distributions"
+  )
+  old <- graphics::par(mar = c(4.6, 3.9, 2.4, 1.6), mgp = c(2.25, .55, 0), cex = .91)
+  on.exit(graphics::par(old))
+  graphics::boxplot(
+    as.data.frame(vals),
+    outline = FALSE,
+    col = cols,
+    xaxt = "n",
+    border = "#33475C",
+    boxlwd = .6,
+    main = title,
+    xlab = "Sample index",
+    ylab = "Intensity"
+  )
+  at <- if (ncol(vals) >= 30L) c(1, 5, 10, 15, 20, 25, 30) else seq_len(ncol(vals))
+  graphics::axis(1, at = at)
+}
