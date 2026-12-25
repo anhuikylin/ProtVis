@@ -98,3 +98,32 @@ testthat::test_that("bundled MaxQuant output removes 389 unique flagged rows", {
   testthat::expect_equal(filtered$removed_rows, 389L)
   testthat::expect_equal(nrow(filtered$expression), 12300L)
 })
+
+testthat::test_that("reporter filters restart from verified raw flags and preserve sample order", {
+  testthat::skip_if_not_installed("ProtVisDatabase", "0.1.6")
+  d <- .pv_reporters()
+  directory <- tempfile()
+  dir.create(directory)
+  state <- shiny::reactiveValues(dataset = d, workdir = directory,
+                                 maxquant_raw_table = data.frame(unrelated = 1))
+  flags <- c("site", "reverse", "contaminant")
+  shiny::testServer(MaxQuant_server, args = list(shared_state = state), {
+    session$setInputs(load_data = 1, selected_Method = flags)
+    session$setInputs(report = 1)
+    testthat::expect_equal(rv$filter_summary$Count, c(12689, 228, 184, 48, 389, 12300))
+    session$setInputs(run_filter_unreliable = 1)
+    testthat::expect_identical(state$dataset$expression_data, d$expression_data)
+    session$setInputs(selected_Method = "site", run_filter_unreliable = 2)
+    testthat::expect_equal(nrow(state$dataset$expression_data), 12461)
+    session$setInputs(load_data = 2)
+    session$setInputs(selected_Method = flags, run_filter_unreliable = 3)
+    testthat::expect_identical(state$dataset$expression_data, d$expression_data)
+    testthat::expect_identical(state$dataset$sample_info, d$sample_info)
+    testthat::expect_identical(names(rv$expression_matrix_filtered)[-1], d$sample_info$sample_id)
+    testthat::expect_equal(state$dataset$metadata$removed_rows, 389)
+    state$dataset <- d
+    session$setInputs(selected_Method = "site", run_filter_unreliable = 4)
+    testthat::expect_identical(state$dataset, d)
+  })
+  unlink(directory, recursive = TRUE)
+})

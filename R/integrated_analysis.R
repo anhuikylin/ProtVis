@@ -12,15 +12,23 @@
 
 .pv_reporters <- function() {
   paths <- .pv_study_paths()
+  raw <- .pv_read_reporters(paths)
+  parsed <- .protvis_parse_maxquant(raw,protvis_preprocessing_defaults("MaxQuant")$filtering$flags)
+  .pv_reporter_dataset(parsed,nrow(raw),unname(tools::md5sum(paths)))
+}
+
+.pv_read_reporters <- function(paths) {
+  as.data.frame(readxl::read_excel(paths[1],guess_max=13000))
+}
+
+.pv_reporter_dataset <- function(parsed,rows,inputs) {
   design <- .pv_pub_design()
   design$tissue <- sub("_.*","",design$stage)
-  raw <- as.data.frame(readxl::read_excel(paths[1],guess_max=13000))
-  parsed <- .protvis_parse_maxquant(raw,protvis_preprocessing_defaults("MaxQuant")$filtering$flags)
   df <- parsed$expression[,c("ID",design$channel)]
   names(df)[-1] <- design$sample_id
   create_protvis_dataset(df,sample_info=design,metadata=list(source="MaxQuant",
-    expression_scale="linear",input_rows=nrow(raw),removed=parsed$removed_by_flag,
-    reporter_example=TRUE,inputs=unname(tools::md5sum(paths))))
+    expression_scale="linear",input_rows=rows,removed=parsed$removed_by_flag,
+    reporter_example=TRUE,inputs=inputs))
 }
 
 .pv_example <- function(d) isTRUE(d$metadata$reporter_example)

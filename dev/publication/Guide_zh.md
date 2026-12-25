@@ -26,6 +26,12 @@ run_ProtVis()
 - 复现论文时，进入 **Project init → New project**，在 **Built-in example** 选中 **Maxquant_Export.xlsx**，点击 **Load selected built-in example**。请核对文件名，另一个 MaxQuant_output.xlsx 是不同示例。系统将建立包含 30 个样本的项目。该示例已经从 MaxQuant 校正后的报告离子强度开始，无需重新搜库、再次初始化或上传补充表。
 - 分析自己的数据时，进入 **Project init → Data input**，选择来源与数据层级，上传定量表和样本表。样本表的 sample_id 应与数据列名一一对应，group 指定比较组。点击 **Validate and preview**，核对后点击 **Start new project with preview**。如需配置更多分析选项，可在相应分析页面展开 **Show additional analysis tools**。
 
+### 可选核对 MaxQuant 过滤结果
+
+加载 Maxquant_Export.xlsx 后，默认过滤已经完成，可直接进入 Within-group Processing。若要核对，进入 **Pre-processing → MaxQuant Output Preparation**，点击 **LOAD DATA**，保留三项勾选，点击 **REPORT**。原表 12,689 行，Only identified by site 为 228 行，Reverse 为 184 行，Potential contaminant 为 48 行。标记有重叠，按行去重共剔除 389 行，保留 12,300 行。界面显示的 31 列包含 ID 和 30 个样本。
+
+如需重新过滤，请在组内处理前点击 **REMOVE**。每次都从原表计算，重新过滤后须重跑下游分析。若旧版提示缺少原始标记，已加载上述示例且矩阵为 12,300 行时，可直接继续第 3 步。
+
 ## 3. 依次运行四项预处理
 
 进入 **Pre-processing**。每一步均在所在页面运行。等出现完成提示后，再进入下一页。每页可在 **Result** 中选择结果，点击 **Download CSV** 下载完整表格。支持绘图的结果可直接下载 PDF。

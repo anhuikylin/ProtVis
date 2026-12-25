@@ -235,6 +235,14 @@ MaxQuant_ui <- function(id) {
         base::is.data.frame(preparation$raw_table)) {
       return(preparation$raw_table)
     }
+    # Older reporter checkpoints contain the verified input hashes only.
+    # Never use another project's session cache for this example.
+    if (.pv_example(dataset)) {
+      paths <- .pv_study_paths()
+      if (!identical(dataset$metadata$inputs, unname(tools::md5sum(paths))))
+        stop("Example inputs do not match this project. Reload Maxquant_Export.xlsx.")
+      return(.pv_read_reporters(paths))
+    }
   }
   if (!base::is.null(shared_state) &&
       base::is.data.frame(shared_state$maxquant_raw_table)) {
@@ -265,6 +273,7 @@ MaxQuant_server <- function(id, shared_state) {
       expression_matrix_filtered = NULL,
       unreliable_filtered = NULL,
       maxquant_raw = NULL,
+      loaded_dataset = NULL,
       load_success = FALSE,
       filter_summary = NULL
     )
@@ -272,21 +281,30 @@ MaxQuant_server <- function(id, shared_state) {
     report_requested <- shiny::reactiveVal(FALSE)
 
     load_dataset <- function(dataset) {
+      rv$load_success <- FALSE
+      rv$filter_summary <- NULL
+      report_requested(FALSE)
+      filter_done(FALSE)
+      rv$loaded_dataset <- NULL
+      rv$maxquant_raw <- NULL
       rv$sample_info <- dataset$sample_info
       rv$expression_matrix <- protvis_expression_matrix(dataset)
       rv$expression_matrix_filtered <- rv$expression_matrix
       rv$unreliable_filtered <- NULL
-      rv$maxquant_raw <- .protvis_maxquant_raw_from_dataset(
-        dataset, shared_state = shared_state
+      rv$maxquant_raw <- tryCatch(
+        .protvis_maxquant_raw_from_dataset(dataset, shared_state = shared_state),
+        error = function(e) {
+          shiny::showNotification(conditionMessage(e), type = "error")
+          FALSE
+        }
       )
-      if (base::is.data.frame(rv$maxquant_raw)) {
+      if (identical(rv$maxquant_raw, FALSE)) return(FALSE)
+      rv$loaded_dataset <- dataset
+      if (!.pv_example(dataset) && base::is.data.frame(rv$maxquant_raw)) {
         shared_state$maxquant_raw_table <- rv$maxquant_raw
       }
       # Do not calculate/show the report automatically on LOAD DATA.
       # The report is intentionally user-triggered via the REPORT button.
-      rv$filter_summary <- NULL
-      report_requested(FALSE)
-      filter_done(FALSE)
       rv$load_success <- TRUE
       invisible(dataset)
     }
@@ -296,7 +314,7 @@ MaxQuant_server <- function(id, shared_state) {
     shiny::observeEvent(input$load_data, {
       shiny::req(shared_state$workdir)
       if (inherits(shared_state$dataset, "ProtVis_dataset")) {
-        load_dataset(shared_state$dataset)
+        if (isFALSE(load_dataset(shared_state$dataset))) return(invisible(NULL))
         shiny::showNotification(
           "✅ ProtVis_dataset loaded successfully.", type = "message"
         )
@@ -313,7 +331,7 @@ MaxQuant_server <- function(id, shared_state) {
         )
         if (!base::is.null(dataset)) {
           shared_state$dataset <- dataset
-          load_dataset(dataset)
+          if (isFALSE(load_dataset(dataset))) return(invisible(NULL))
           shiny::showNotification(
             "✅ Data loaded successfully.", type = "message"
           )
@@ -338,6 +356,10 @@ MaxQuant_server <- function(id, shared_state) {
     shiny::observeEvent(input$run_filter_unreliable, {
       shiny::req(rv$expression_matrix)
 
+      if (!isTRUE(rv$load_success) || !identical(rv$loaded_dataset, shared_state$dataset)) {
+        shiny::showNotification("Click LOAD DATA for the current project.", type = "warning")
+        return(invisible(NULL))
+      }
       raw_table <- rv$maxquant_raw
       if (!base::is.data.frame(raw_table)) {
         shiny::showNotification(
@@ -362,6 +384,12 @@ MaxQuant_server <- function(id, shared_state) {
         raw_table, filters = selected_filters
       )
       filtered <- parsed$expression
+      reporter <- .pv_example(rv$loaded_dataset)
+      if (reporter) {
+        # Rebuild in design order, without carrying over downstream results.
+        fresh <- .pv_reporter_dataset(parsed, nrow(raw_table), rv$loaded_dataset$metadata$inputs)
+        filtered <- protvis_expression_matrix(fresh)
+      }
 
       rv$expression_matrix_filtered <- filtered
       rv$unreliable_filtered <- filtered
@@ -385,17 +413,7 @@ MaxQuant_server <- function(id, shared_state) {
       save_path <- base::file.path(
         shared_state$workdir, "Step1_maxquant_output_preparation.rda"
       )
-      dataset <- if (inherits(shared_state$dataset, "ProtVis_dataset")) {
-        shared_state$dataset
-      } else {
-        create_protvis_dataset(
-          rv$expression_matrix,
-          sample_info = rv$sample_info,
-          metadata = list(source = "MaxQuant")
-        )
-      }
-
-      dataset <- .protvis_update_expression(dataset, filtered)
+      dataset <- if (reporter) fresh else .protvis_update_expression(rv$loaded_dataset, filtered)
       dataset <- .protvis_new_analysis_dataset(
         dataset,
         "filter_unreliable",
@@ -458,8 +476,13 @@ MaxQuant_server <- function(id, shared_state) {
         )
       )
 
+      if (reporter) {
+        dataset <- .pv_snapshot(dataset, shared_state$workdir, "import")
+        shared_state$dep_results <- list()
+      }
+      rv$loaded_dataset <- dataset
       .protvis_ui_sync_state(dataset, shared_state)
-      shared_state$maxquant_raw_table <- raw_table
+      if (!reporter) shared_state$maxquant_raw_table <- raw_table
       .protvis_save_stage_dataset(dataset, save_path)
       shiny::showNotification(
         "✅ MaxQuant output prepared; continue with Within-group Processing.",
@@ -471,6 +494,10 @@ MaxQuant_server <- function(id, shared_state) {
     # are independent; Unique rows removed is the de-duplicated union of the
     # currently selected filters.
     shiny::observeEvent(input$report, {
+      if (!isTRUE(rv$load_success) || !identical(rv$loaded_dataset, shared_state$dataset)) {
+        shiny::showNotification("Click LOAD DATA for the current project.", type = "warning")
+        return(invisible(NULL))
+      }
       raw_table <- rv$maxquant_raw
       if (!base::is.data.frame(raw_table)) {
         shiny::showNotification(
