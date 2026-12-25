@@ -492,7 +492,7 @@
           graphics::axis(1,at=seq_len(ncol(vals)),cex.axis=.7)
         }
       } else if (identical(axes,"correlation")) {
-        if (paper_corr()) return(.pf_corr(a))
+        if (paper_corr()) return(.pf_corr(a, panel_label = ""))
         graphics::image(a,zlim=c(-1,1),col=grDevices::hcl.colors(100,"Blue-Red 3"),
           main="Pearson correlation",xlab="Sample index",ylab="Sample index")
       } else if (identical(axes,"counts")) {
@@ -516,7 +516,7 @@
           if (is.data.frame(v) && nrow(v) >= 2L && "variance_explained" %in% names(v))
             ax_labs <- sprintf("%s (%.1f%%)",axes,100*as.numeric(v$variance_explained[1:2]))
         }
-        lab <- switch(tbl,UMAP="4I   UMAP",Shoot="5A   Shoot PCA",Root="S2A   Root PCA",tbl)
+        lab <- switch(tbl,UMAP="UMAP",Shoot="Shoot PCA",Root="Root PCA",tbl)
         .pf_scatter(a[,c("sample_id",axes),drop=FALSE],state$dataset$sample_info,ax_labs,lab)
       } else {
         info <- state$dataset$sample_info
@@ -528,7 +528,7 @@
     }
     output$plot <- shiny::renderPlot(draw())
     output$pdf <- shiny::downloadHandler(function() filename(".pdf"),function(file) {
-      if (paper_corr()) return(.pf_corr_pdf(file,selected()))
+      if (paper_corr()) return(.pf_corr_pdf(file,selected(), panel_label = ""))
       grDevices::pdf(file,width=8,height=5,useDingbats=FALSE)
       on.exit(grDevices::dev.off())
       draw()
@@ -588,7 +588,7 @@
           if (is.data.frame(v) && nrow(v) >= 2L && "variance_explained" %in% names(v))
             ax_labs <- sprintf("%s (%.1f%%)",axes,100*as.numeric(v$variance_explained[1:2]))
         }
-        lab <- switch(nm,UMAP="4I   UMAP",Shoot="5A   Shoot PCA",Root="S2A   Root PCA",nm)
+        lab <- switch(nm,UMAP="UMAP",Shoot="Shoot PCA",Root="Root PCA",nm)
         .pf_scatter(z[,c("sample_id",axes),drop=FALSE],d$sample_info,ax_labs,lab)
       } else {
         g <- factor(d$sample_info$group[match(z$sample_id,d$sample_info$sample_id)])
@@ -599,7 +599,7 @@
       }
     }
     if (!is.null(q$correlation) && .pv_example(d)) {
-      .pf_corr(q$correlation)
+      .pf_corr(q$correlation, panel_label = "")
     } else if (!is.null(q$correlation)) graphics::image(q$correlation,main="Pearson correlation",
       xlab="Sample index",ylab="Sample index",zlim=c(-1,1),col=grDevices::hcl.colors(100,"Blue-Red 3"))
     counts <- r$differential_analysis$counts
