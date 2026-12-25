@@ -483,9 +483,13 @@
       a <- selected()
       if (identical(axes,"distribution")) {
         vals <- a[,intersect(state$dataset$sample_info$sample_id,colnames(a)),drop=FALSE]
-        graphics::boxplot(as.data.frame(vals),outline=FALSE,show.names=FALSE,
-                          col="#a6d4cf",xlab="Sample index",ylab="Intensity")
-        graphics::axis(1,at=seq_len(ncol(vals)),cex.axis=.7)
+      if (.pv_example(state$dataset)) {
+          .pf_dist_panel(vals,state$dataset$sample_info,stage)
+        } else {
+          graphics::boxplot(as.data.frame(vals),outline=FALSE,show.names=FALSE,
+                            col="#a6d4cf",xlab="Sample index",ylab="Intensity")
+          graphics::axis(1,at=seq_len(ncol(vals)),cex.axis=.7)
+        }
       } else if (identical(axes,"correlation")) {
         if (paper_corr()) return(.pf_corr(a))
         graphics::image(a,zlim=c(-1,1),col=grDevices::hcl.colors(100,"Blue-Red 3"),
@@ -502,6 +506,17 @@
       } else if (identical(axes,"curves")) {
         graphics::matplot(a,type="l",lty=1,xlab="Rank",ylab="Running ES")
         graphics::legend("topright",colnames(a),col=seq_len(ncol(a)),lty=1,cex=.7)
+      } else if (.pv_example(state$dataset) && all(c("sample_id",axes) %in% names(a))) {
+        tbl <- input$table %||% ""
+        q <- state$dataset$analysis_results$dimensionality_reduction
+        ax_labs <- axes
+        if (identical(axes,c("PC1","PC2"))) {
+          v <- if (tbl %in% names(q$subsets)) q$subsets[[tbl]]$variance_explained else q$variance_explained
+          if (is.data.frame(v) && nrow(v) >= 2L && "variance_explained" %in% names(v))
+            ax_labs <- sprintf("%s (%.1f%%)",axes,100*as.numeric(v$variance_explained[1:2]))
+        }
+        lab <- switch(tbl,UMAP="4I   UMAP",Shoot="5A   Shoot PCA",Root="S2A   Root PCA",tbl)
+        .pf_scatter(a[,c("sample_id",axes),drop=FALSE],state$dataset$sample_info,ax_labs,lab)
       } else {
         info <- state$dataset$sample_info
         g <- factor(info$group[match(a$sample_id,info$sample_id)])
@@ -565,11 +580,22 @@
       if (!is.data.frame(z)) next
       axes <- if (nm=="UMAP") c("UMAP1","UMAP2") else c("PC1","PC2")
       if (!all(axes %in% names(z))) next
-      g <- factor(d$sample_info$group[match(z$sample_id,d$sample_info$sample_id)])
-      pal <- grDevices::hcl.colors(nlevels(g),"Dark 3")
-      graphics::plot(z[[axes[1]]],z[[axes[2]]],col=pal[g],pch=19,
-        xlab=axes[1],ylab=axes[2],main=nm)
-      graphics::legend("topright",levels(g),col=pal,pch=19,cex=.65)
+      if (.pv_example(d) && "sample_id" %in% names(z)) {
+        ax_labs <- axes
+        if (identical(axes,c("PC1","PC2"))) {
+          v <- if (nm %in% names(q$subsets)) q$subsets[[nm]]$variance_explained else q$variance_explained
+          if (is.data.frame(v) && nrow(v) >= 2L && "variance_explained" %in% names(v))
+            ax_labs <- sprintf("%s (%.1f%%)",axes,100*as.numeric(v$variance_explained[1:2]))
+        }
+        lab <- switch(nm,UMAP="4I   UMAP",Shoot="5A   Shoot PCA",Root="S2A   Root PCA",nm)
+        .pf_scatter(z[,c("sample_id",axes),drop=FALSE],d$sample_info,ax_labs,lab)
+      } else {
+        g <- factor(d$sample_info$group[match(z$sample_id,d$sample_info$sample_id)])
+        pal <- grDevices::hcl.colors(nlevels(g),"Dark 3")
+        graphics::plot(z[[axes[1]]],z[[axes[2]]],col=pal[g],pch=19,
+          xlab=axes[1],ylab=axes[2],main=nm)
+        graphics::legend("topright",levels(g),col=pal,pch=19,cex=.65)
+      }
     }
     if (!is.null(q$correlation) && .pv_example(d)) {
       .pf_corr(q$correlation)

@@ -901,9 +901,13 @@ overview_server <- function(id, shared_state) {
       )
 
       tryCatch({
-        ht <- cor_heatmap()
+        if (.pf_is_pub_corr(rv$cor_results)) {
+          .pf_corr(rv$cor_results)
+          } else {
+          ht <- cor_heatmap()
         shiny::req(!base::is.null(ht))
         ComplexHeatmap::draw(ht)
+        }
       }, error = function(e) {
         graphics::plot.new()
         graphics::text(0.5, 0.5, paste("Correlation unavailable:",
@@ -919,6 +923,9 @@ overview_server <- function(id, shared_state) {
         shiny::req(isTRUE(rv$load_success))
         shiny::req(!base::is.null(rv$cor_results))
 
+        if (.pf_is_pub_corr(rv$cor_results)) {
+          return(.pf_corr_pdf(file, rv$cor_results))
+          }
         grDevices::pdf(
           file,
           width = input$cor_plot_width,
