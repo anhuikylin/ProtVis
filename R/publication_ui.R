@@ -1,5 +1,17 @@
 .pv_pub_files <- c("Maxquant_Export.xlsx", "Enrichmentdb2.xlsx", "gsea_genesets_used.gmt")
 
+.pv_study_paths <- function() {
+  paths <- vapply(.pv_pub_files, function(name)
+    ProtVisDatabase::protvis_database_path("extdata", "studies", "B73_Y12", name,
+                                         must_work = FALSE), "", USE.NAMES = FALSE)
+  if (!all(file.exists(paths))) stop("Install ProtVisDatabase 0.1.6 or later for the bundled study.")
+  expected <- c("6c9f596c37b0ca1aaf9365707a250e62","990912ef1f09d90279e29b43dee0c288",
+                "36edae900de0470bf0c864b5f2880abd")
+  if (!identical(unname(tools::md5sum(paths)), expected))
+    stop("Bundled B73/Y12 inputs differ from the study files. Reinstall ProtVisDatabase.")
+  paths
+}
+
 .pv_pub_plots <- function(x, page) {
   old <- graphics::par(no.readonly = TRUE)
   on.exit(graphics::par(old))
@@ -67,12 +79,15 @@
   ns <- shiny::NS(id)
   shiny::div(style="max-width:1150px;margin:24px auto;padding:12px;",
     shiny::h2("B73 and Y12 seedling proteomes"),
-    shiny::p("Reconstruct the five published comparisons from 30 corrected reporter channels. This run is isolated from the current project."),
+    shiny::p("Run the five manuscript comparisons from 30 corrected reporter channels. Includes filtering, imputation, normalization, PCA, limma, KEGG and GSEA. Existing projects remain unchanged."),
     shiny::div(class="alert alert-warning",
       "Historical baseline = 1. Single-group contrasts are not measured abundance ratios. Genotype and labeling system are confounded. B_fixed_prior reconstructs the table separately from limma B. GSEA uses R PCG64 seed 42 and all draws for historical P. Selecting the tail from the observed sign can inflate false positives. Use for historical comparison only."),
     shiny::fluidRow(shiny::column(4,
-      shiny::radioButtons(ns("source"),"Input",c("Study files"="study","Upload files"="upload"),
-        selected=if(nzchar(Sys.getenv("PROTVIS_STUDY_DIR"))) "study" else "upload"),
+      shiny::radioButtons(ns("source"),"Input",c("Bundled B73/Y12 data"="bundled",
+          if (nzchar(Sys.getenv("PROTVIS_STUDY_DIR"))) c("Study folder"="study"),
+          "Upload study files"="upload"), selected="bundled"),
+      shiny::conditionalPanel("input.source == 'bundled'",ns=ns,
+        shiny::helpText("ProtVisDatabase 0.1.6+ · MaxQuant reporters, KEGG background and GMT. No upload required.")),
       shiny::conditionalPanel("input.source == 'upload'",ns=ns,
         shiny::fileInput(ns("mq"),"MaxQuant export",accept=".xlsx"),
         shiny::fileInput(ns("bg"),"KEGG background",accept=".xlsx"),
@@ -80,7 +95,7 @@
       shiny::conditionalPanel("input.source == 'study'",ns=ns,
         shiny::helpText("Uses the three files in PROTVIS_STUDY_DIR.")),
       shiny::checkboxInput(ns("nulls"),"Compute NES and P (50,000 permutations)",TRUE),
-      shiny::actionButton(ns("run"),"Run reproduction",class="btn-primary"),
+      shiny::actionButton(ns("run"),"Run workflow",class="btn-primary"),
       shiny::textOutput(ns("status")),
       shiny::uiOutput(ns("save")),
       shiny::hr(),
@@ -108,7 +123,9 @@
     shiny::observeEvent(input$run,{
       result(NULL)
       tryCatch({
-        paths <- if (identical(input$source,"study")) {
+        paths <- if (identical(input$source,"bundled")) {
+          .pv_study_paths()
+        } else if (identical(input$source,"study")) {
           root <- Sys.getenv("PROTVIS_STUDY_DIR")
           if (!nzchar(root)) stop("Study folder is not configured. Choose Upload files.")
           file.path(root,.pv_pub_files)

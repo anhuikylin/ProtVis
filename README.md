@@ -1,6 +1,8 @@
 # ProtVis v0.9.16
 
-The manuscript reports R 4.5.3, ProtVis 0.9.16 and [ProtVisDatabase 0.1.4](https://github.com/anhuikylin/ProtVisDatabase/tree/1b253c5df6061bee46842ebbc9ddc7fabaa77f1c). The development branch also supports the additional mapped examples in ProtVisDatabase 0.1.5 and later.
+The manuscript reports R 4.5.3, ProtVis 0.9.16 and [ProtVisDatabase 0.1.4](https://github.com/anhuikylin/ProtVisDatabase/tree/1b253c5df6061bee46842ebbc9ddc7fabaa77f1c). The current app requires ProtVisDatabase 0.1.6 or later for bundled study inputs.
+
+Open **Project init → B73/Y12 workflow → Run workflow**. The selected defaults read the bundled MaxQuant table, KEGG background and GMT, then recompute five comparisons and six GSEA tests with 50,000 permutations per test. The reference workbook is not an analysis input. Use **New project** or **Data input** for other experiments.
 
 See [B73/Y12 publication reproduction](dev/publication/README.md) for the study profile, PDF and CSV export, and automated checks.
 

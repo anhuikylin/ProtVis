@@ -29,7 +29,7 @@ Imports:
     MsBackendMgf,
     NormalyzerDE,
     PCAtools,
-    ProtVisDatabase (>= 0.1.4),
+    ProtVisDatabase (>= 0.1.6),
     PSMatch,
     RColorBrewer,
     Rtsne,

@@ -1043,7 +1043,7 @@ protvis_homepage <- function() {
           shiny::span(class = "pv-section-index", "02 · Choose an input route"),
           shiny::h2("The selected source controls the next step")
         ),
-        shiny::p("Project init is the common entry point. After the source is selected, ProtVis shows only the route-specific tools needed for that data type.")
+        shiny::p("Open Project init and click Run workflow to reproduce the B73/Y12 study with bundled data. For your own samples, choose New project or Data input.")
       ),
       shiny::div(
         class = "pv-route-grid",
@@ -1052,14 +1052,14 @@ protvis_homepage <- function() {
           shiny::div(class = "pv-route-icon", bsicons::bs_icon("search")),
           shiny::h3("Raw / mzML + Sage"),
           shiny::p("Register sample information, a protein FASTA, and the mzML directory. The Search tab then runs the bundled Sage executable on Windows."),
-          shiny::tags$small("Project init → Search → Within-group Processing")
+          shiny::tags$small("Project init → New project → Search → Within-group Processing")
         ),
         shiny::div(
           class = "pv-route-card pv-route-table",
           shiny::div(class = "pv-route-icon", bsicons::bs_icon("table")),
           shiny::h3("Tabular proteomics results"),
           shiny::p("Import MaxQuant, Proteome Discoverer, DIA-NN, Spectronaut, FragPipe, Skyline, OpenMS, or a custom matrix. MaxQuant outputs can first be organized with MaxQuant Output Preparation."),
-          shiny::tags$small("Project init → Prepare data when needed → Pre-processing → Downstream analysis")
+          shiny::tags$small("Project init → New project → Prepare data when needed → Pre-processing → Downstream analysis")
         )
       )
     ),
@@ -1180,7 +1180,12 @@ app_ui <- function(request) {
         "Project init",
         value = "project_init",
         icon = bsicons::bs_icon("gear"),
-        project_init_ui("project_init")
+        bslib::navset_tab(
+          id = "init_route", selected = "study_workflow",
+          bslib::nav_panel("B73/Y12 workflow", value = "study_workflow", .pv_pub_ui("publication")),
+          bslib::nav_panel("New project", project_init_ui("project_init")),
+          bslib::nav_panel("Data input", .pv_import_ui("mapped_import"))
+        )
       ),
 
       bslib::nav_panel(
@@ -1203,23 +1208,9 @@ app_ui <- function(request) {
       ),
 
       bslib::nav_menu(
-        "Project",
-        icon = bsicons::bs_icon("folder2-open"),
-        bslib::nav_panel("Data input", .pv_import_ui("mapped_import")),
-        bslib::nav_panel("Publication reproduction", .pv_pub_ui("publication")),
-        bslib::nav_panel("Pipeline and export", protvis_dataset_ui("pipeline")),
-        bslib::nav_panel("Dataset explorer", .pv_explorer_ui("explorer")),
-        bslib::nav_panel("Results & candidates", .pv_transfer_ui("transfer")),
-        bslib::nav_panel(
-        "Project Dashboard",
-        value = "project_dashboard",
-        icon = bsicons::bs_icon("speedometer2"),
-        protvis_dashboard_ui("project_dashboard"))
-      ),
-
-      bslib::nav_menu(
         "Pre-processing",
         icon = bsicons::bs_icon("wrench"),
+        bslib::nav_panel("Pipeline and export", protvis_dataset_ui("pipeline")),
         bslib::nav_panel(
           "MaxQuant Output Preparation",
           value = "data_input",
@@ -1250,6 +1241,9 @@ app_ui <- function(request) {
 
       bslib::nav_menu(
         "Data summary", icon = bsicons::bs_icon("clipboard-data"),
+        bslib::nav_panel("Project Dashboard", value = "project_dashboard",
+          icon = bsicons::bs_icon("speedometer2"), protvis_dashboard_ui("project_dashboard")),
+        bslib::nav_panel("Dataset explorer", .pv_explorer_ui("explorer")),
         bslib::nav_panel("Overview", icon = bsicons::bs_icon("clipboard-data"), overview_ui("overview")),
         bslib::nav_panel("Protein counts & cumulative abundance", .pv_abundance_ui("abundance"))
       ),
@@ -1309,6 +1303,7 @@ app_ui <- function(request) {
       bslib::nav_menu(
         "Toolkits",
         icon = bsicons::bs_icon("tools"),
+        bslib::nav_panel("Results & candidates", .pv_transfer_ui("transfer")),
         bslib::nav_panel("Protein Workbench", value = "candidate_protein",
                          icon = bsicons::bs_icon("collection"), protein_workbench_ui("protein_workbench")),
         bslib::nav_panel("Protein Extract", icon = bsicons::bs_icon("file-earmark-medical"), protein_extract_ui("protein_extract")),

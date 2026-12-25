@@ -1,10 +1,10 @@
 # B73/Y12 publication reproduction
 
-Open **Project → Publication reproduction** in the modified app. Choose three files or set PROTVIS_STUDY_DIR to their absolute directory before starting ProtVis. Click **Run reproduction**. The module keeps a separate result and exports a ProtVis_dataset snapshot. It does not replace the active dataset or change the general DEP defaults.
+Open **Project init → B73/Y12 workflow** and click **Run workflow**. The default uses the three [ProtVisDatabase 0.1.6 inputs](https://github.com/anhuikylin/ProtVisDatabase/tree/a58ab605f9d3bd08a2f7db21202b6e129e12446c/inst/extdata/studies/B73_Y12) and checks their identities before starting. No file upload or network access is needed after installation. The study run exports a ProtVis_dataset snapshot and preserves your active project. Choose **New project** for independent experiments with their own settings. To use copies of the study files, select upload or set PROTVIS_STUDY_DIR before starting and select Study folder.
 
 The profile runs entirely in R. The fixed seed PCG64 stream and tie ordering are implemented in R for platform-independent replay.
 
-The standalone entry point runs the same module from the repository root. It needs R with shiny, zip, readxl, tibble, digest, jsonlite, statmod, limma and impute. The full application requires the dependencies in DESCRIPTION.
+The standalone entry point runs the same module from the repository root. Install ProtVisDatabase 0.1.6 or later for bundled data and umap for panel 4I. The runner needs R with shiny, zip, readxl, tibble, digest, jsonlite, statmod, limma and impute. The full application requires the dependencies in DESCRIPTION.
 
     Rscript --vanilla dev/publication/app.R
     Rscript --vanilla dev/publication/run.R ../inputs ../analysis.rds
@@ -13,7 +13,7 @@ Open http://127.0.0.1:3857 for the first command. The second runs without a brow
 
 ## Test from the source root
 
-Keep inputs and reference beside the ProtVis directory, or set PROTVIS_STUDY_DIR and PROTVIS_REFERENCE (workbook path). Set PROTVIS_OUTPUT to a new ZIP path for repeated tests. Install testthat to exercise the Shiny module.
+Set PROTVIS_REFERENCE to the path of the matching manuscript workbook (Supplemental_Tables(5).xlsx). The earlier same-sign denominator workbook has different nominal P values in S12. Without a reference workbook the test checks the bundled run and reports that workbook comparisons were skipped. Set PROTVIS_OUTPUT to a new ZIP path for repeated tests. Install testthat to exercise the Shiny module.
 
     Rscript --vanilla dev/publication/e2e.R
     Rscript --vanilla dev/publication/check.R
@@ -29,7 +29,7 @@ The end-to-end script uses shiny::testServer to run the module, exercises missin
 
 ## Export analytical figures
 
-In **Project → Publication reproduction**, run the three study inputs. In **Figure export**, optionally select Supplemental_Tables.xlsx and choose **Download figures + data**. The workbook can also be used alone. **Download results** retains the fitted tables, analysis object and dataset snapshot. Figure export writes a separate ZIP with PDFs, plotting tables and Panels.txt. Supply new output paths.
+In **Project init → B73/Y12 workflow**, run the three study inputs. In **Figure export**, optionally select Supplemental_Tables.xlsx and choose **Download figures + data**. The workbook can also be used alone. **Download results** retains the fitted tables, analysis object and dataset snapshot. Figure export writes a separate ZIP with PDFs, plotting tables and Panels.txt. Supply new output paths.
 
 ```r
 library(ProtVis)
@@ -70,4 +70,4 @@ For other measurements use **Phenotypes** with the following row 1 headers. Use 
 
 Trait pages show observations, mean, SD and two-sided unpaired Student tests assuming equal variance. Technical measurements may be nested within plants. Verify the independent sampling unit before inference. Trait and metabolite P values are unadjusted. The PDFs are analytical panels. Photographs, sampling illustrations and final page assembly remain separate.
 
-To exercise both Shiny downloads, set PROTVIS_FIGURE_WORKBOOK to the full supplemental workbook path and PROTVIS_FIGURE_OUTPUT to a new ZIP path before running e2e.R. Leave the workbook unset to test protein-only export. Use the historical reference for PROTVIS_REFERENCE. The synthetic figure tests are in tests/testthat/test-publication-figures.R.
+To exercise both Shiny downloads, set PROTVIS_FIGURE_WORKBOOK to the full supplemental workbook path and PROTVIS_FIGURE_OUTPUT to a new ZIP path before running e2e.R. Leave the workbook unset to test protein-only export. Use the all-draw reference for PROTVIS_REFERENCE. The synthetic figure tests are in tests/testthat/test-publication-figures.R.

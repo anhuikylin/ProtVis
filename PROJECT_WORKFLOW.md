@@ -1,14 +1,18 @@
 # ProtVis project workflow
 
+## Default study workflow
+
+In **Project init**, the **B73/Y12 workflow** tab opens first. Click **Run workflow** for the five comparisons. Download results or figures from the same tab. The run leaves your own data intact. For a separate experiment, use **New project** or **Data input**. Find **Project Dashboard** in **Data summary**.
+
 ## Offline examples
 
-ProtVisDatabase 0.1.4 provides the original protein tables. Install 0.1.5 or later for the additional mapped examples. In **Project → Data input**, select **Data source**, **Built-in examples**, **Data level** and a file. **Load demo data** previews a validated protein matrix. **Start new project with preview** activates it. **Download example** returns the original input file. **Data provenance** shows the citation and source link. The import report also retains these details.
+ProtVisDatabase 0.1.4 provides the original protein tables. Install 0.1.6 or later for the additional mapped examples. In **Project init → Data input**, select **Data source**, **Built-in examples**, **Data level** and a file. **Load demo data** previews a validated protein matrix. **Start new project with preview** activates it. **Download example** returns the original input file. **Data provenance** shows the citation and source link. The import report also retains these details.
 
 The seven MSstatsConvert inputs supply ten mapped examples. The eight existing protein tables include two OpenMS formats. Only available combinations appear. For other levels choose **Upload**. Run `Rscript dev/verify_source_levels.R` to check the installed examples offline.
 
 ## Import and validation
 
-Start from **Project → Data input**. For the bundled data use **Project → Pipeline and export → MaxQuant_output.xlsx**. For a new Sage search use **Project init → Raw → Search** with mzML and FASTA. Convert vendor raw files externally.
+Start from **Project init → Data input**. For the bundled data use **Pre-processing → Pipeline and export → MaxQuant_output.xlsx**. For a new Sage search use **Project init → New project → Raw → Search** with mzML and FASTA. Convert vendor raw files externally.
 
 Native mode uses the existing MaxQuant, Proteome Discoverer, DIA-NN, Spectronaut, FragPipe, Skyline, OpenMS and custom matrix parsers. Review inferred columns before committing. For wide tables each row should already represent a distinct protein group. In long mode select PSM, precursor, peptide or protein group and map the following columns.
 
@@ -24,7 +28,7 @@ Resolve shared peptides, decoys and contaminants before long-format aggregation.
 
 ## Inspect, resume and revise
 
-**Project → Dataset explorer** displays samples, features, abundance, annotations, results, history and stage status. Select a saved checkpoint and press **Inspect**. The active matrix remains unchanged. **Compare with active** reports gains, losses and changed cells for matching identifiers. Use **View active** to exit.
+**Data summary → Dataset explorer** displays samples, features, abundance, annotations, results, history and stage status. Select a saved checkpoint and press **Inspect**. The active matrix remains unchanged. **Compare with active** reports gains, losses and changed cells for matching identifiers. Use **View active** to exit.
 
 - **Resume** continues the canonical pipeline from the selected state in a new directory. A failed stage can be retried from the pipeline panel.
 - **Revise completed steps** uses the saved parent of a preprocessing node. Edit the JSON settings, for example `{"method":"median"}` for imputation. Inspect the affected nodes first. Completed dependent pipeline nodes run in a new revision directory. The original state remains available as a before_revision checkpoint. Changing PCA does not rerun differential analysis. Standalone Shiny analyses and external searches require a new run when their inputs change.
@@ -32,7 +36,7 @@ Resolve shared peptides, decoys and contaminants before long-format aggregation.
 
 ## Results and candidates
 
-Select the active matrix, a DEP comparison or a saved run in **Project → Results & candidates**. Choose an ID column and rows. Empty selection includes the entire table. Save the list or open its first ID in Protein Workbench.
+Select the active matrix, a DEP comparison or a saved run in **Toolkits → Results & candidates**. Choose an ID column and rows. Empty selection includes the entire table. Save the list or open its first ID in Protein Workbench.
 
 For multi-omics, choose numeric columns and upload a processed transcriptomic, metabolomic, genomic or epigenomic feature table with IDs in the first column. Exact ID matching is the default. A two-column **protein_id, omics_id** file supports one-to-one translations. Resolve ambiguous identifiers upstream. Paired sample mode verifies column names and reorders the secondary table. For contrasts, align the direction and scales before joining. The run stores matched, mapping and unmatched tables. Use **Use project selection** in Expression Profile, Nine Quadrant or WGCNA. Co-enrichment accepts two enrichment tables via its dedicated transfer button. Verify the adjusted P-value fields before running.
 

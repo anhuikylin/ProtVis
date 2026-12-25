@@ -1,7 +1,7 @@
 # Compare a result archive against the study workbook independently of the pipeline.
 local({
   target <- Sys.getenv("PROTVIS_OUTPUT","publication_results.zip")
-  reference <- Sys.getenv("PROTVIS_REFERENCE","../reference/Supplemental_Tables_final.xlsx")
+  reference <- Sys.getenv("PROTVIS_REFERENCE","../reference/Supplemental_Tables(5).xlsx")
   ref <- function(i) {
     a <- as.data.frame(readxl::read_excel(reference,sheet=paste0("TableS",i),skip=1,
                                            col_types="text",.name_repair="minimal"))
