@@ -1,12 +1,20 @@
-# 国内可正常拉取的 R 基础镜像
+# Base R image
 FROM r-base:latest
 
 WORKDIR /app
 
+# Install prebuilt sass dependency required by bslib
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends r-cran-sass && \
+    rm -rf /var/lib/apt/lists/*
+
 COPY . .
 
-# 安装 shiny 必需包
-RUN R -e "install.packages(c('shiny'), repos='https://mirrors.tuna.tsinghua.edu.cn/CRAN/')"
+# Install required Shiny and bslib packages and verify availability
+RUN R -e "repos <- 'https://mirrors.tuna.tsinghua.edu.cn/CRAN/'; \
+  if (!requireNamespace('sass', quietly = TRUE)) install.packages('sass', repos = repos); \
+  install.packages(c('bslib', 'shiny'), repos = repos); \
+  stopifnot(requireNamespace('sass', quietly = TRUE), requireNamespace('bslib', quietly = TRUE), requireNamespace('shiny', quietly = TRUE))"
 
 EXPOSE 3838
 
