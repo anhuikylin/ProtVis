@@ -539,7 +539,7 @@ project_init_server <- function(id, shared_state) {
           shared_state$dataset_history <- list()
           .protvis_ui_sync_state(d,shared_state)
           shiny::updateSelectInput(session,"data_source",selected="MaxQuant")
-          shiny::showNotification("Example loaded. Continue in Pre-processing → Pipeline and export.")
+          shiny::showNotification("Example loaded. Continue in Pre-processing → Within-group Processing.")
           return(invisible(NULL))
         }
         if (identical(source_name, "MaxQuant")) {

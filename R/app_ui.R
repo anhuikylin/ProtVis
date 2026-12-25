@@ -1043,7 +1043,7 @@ protvis_homepage <- function() {
           shiny::span(class = "pv-section-index", "02 · Choose an input route"),
           shiny::h2("The selected source controls the next step")
         ),
-        shiny::p("Load an example or your own samples in Project init. Use Pre-processing → Pipeline and export to run individual stages or the full pipeline.")
+        shiny::p("Load an example or your own samples in Project init. Start with Pre-processing → Within-group Processing. Each analysis page uses the active project.")
       ),
       shiny::div(
         class = "pv-route-grid",
@@ -1183,7 +1183,13 @@ app_ui <- function(request) {
         bslib::navset_tab(
           id = "init_route",
           bslib::nav_panel("New project", project_init_ui("project_init")),
-          bslib::nav_panel("Data input", .pv_import_ui("mapped_import"))
+          bslib::nav_panel("Data input", .pv_import_ui("mapped_import")),
+          bslib::nav_panel("Save and restore",
+            shiny::textInput("project_files-checkpoint_dir","Checkpoint directory",placeholder="Current project directory"),
+            shiny::actionButton("project_files-save_checkpoint","Save current checkpoint"),
+            shiny::actionButton("project_files-restore","Restore latest checkpoint"),
+            shiny::fileInput("project_files-checkpoint_upload","Restore a trusted checkpoint (.rds)",accept=".rds"),
+            shiny::uiOutput("project_files-status"),shiny::uiOutput("project_files-error_details"))
         )
       ),
 
@@ -1209,7 +1215,6 @@ app_ui <- function(request) {
       bslib::nav_menu(
         "Pre-processing",
         icon = bsicons::bs_icon("wrench"),
-        bslib::nav_panel("Pipeline and export", protvis_dataset_ui("pipeline")),
         bslib::nav_panel(
           "MaxQuant Output Preparation",
           value = "data_input",
@@ -1256,6 +1261,7 @@ app_ui <- function(request) {
           .pv_results_ui("enrichment", enrichment_analysis_ui("enrichment_analysis"))
         ),
         bslib::nav_panel("GSEA analysis", icon = bsicons::bs_icon("activity"), .pv_results_ui("gsea", gsea_ui("gsea"))),
+        bslib::nav_panel("Correlation network", .pv_results_ui("network")),
         bslib::nav_panel("Pathview", icon = bsicons::bs_icon("signpost-2"), pathview_ui("pathview"))
       ),
 
@@ -1327,7 +1333,12 @@ app_ui <- function(request) {
         bslib::nav_panel(
           "Release data",
           icon = bsicons::bs_icon("folder2-open"),
-          release_data_ui("release_data1")
+          shiny::h4("Current project"),
+          shiny::downloadButton("project_files-tables_zip","Download results and figures"),
+          shiny::downloadButton("project_files-download_rds","Dataset RDS"),
+          shiny::downloadButton("project_files-download_report","Analysis report"),
+          shiny::downloadButton("project_files-download_bundle","Project archive"),
+          shiny::hr(),release_data_ui("release_data1")
         )
       ),
 

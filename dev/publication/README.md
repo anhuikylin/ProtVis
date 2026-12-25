@@ -1,10 +1,10 @@
 # B73/Y12 publication reproduction
 
-In **Project init → New project**, select **Maxquant_Export.xlsx** and click **Load selected built-in example**. This starts a new project with the bundled 30-channel input. Open **Pre-processing → Pipeline and export** and choose **Run full pipeline**. The same stages handle uploaded experiments. Inspect the stage tables under Pre-processing, Data summary → Overview, DEP analysis, Enrichment analysis and GSEA analysis. Select **Download stage results** for CSV and PDF files.
+In **Project init → New project**, choose **Maxquant_Export.xlsx** and click **Load selected built-in example**. For your own measurements, use **Project init → Data input**. Run the four pages under **Pre-processing** in order, starting with **Within-group Processing**. Continue to **Data summary → Overview**, then **Downstream analysis → DEP analysis**, **Enrichment analysis** and **GSEA analysis**. Each page reads the active dataset and offers its own settings, results and downloads. Use **Toolkits → Release data** for a combined download.
 
 The profile runs entirely in R. The fixed seed PCG64 stream and tie ordering are implemented in R for platform-independent replay.
 
-The standalone entry point runs the same module from the repository root. Install ProtVisDatabase 0.1.6 or later for bundled data and umap for panel 4I. The runner needs R with shiny, zip, readxl, tibble, digest, jsonlite, statmod, limma and impute. The full application requires the dependencies in DESCRIPTION.
+The standalone developer tool runs the historical study checks separately from the regular application pages. Install ProtVisDatabase 0.1.6 or later for bundled data and umap for panel 4I. The runner needs R with shiny, zip, readxl, tibble, digest, jsonlite, statmod, limma and impute. The full application requires the dependencies in DESCRIPTION.
 
     Rscript --vanilla dev/publication/app.R
     Rscript --vanilla dev/publication/run.R ../inputs ../analysis.rds
@@ -29,7 +29,7 @@ The end-to-end script uses shiny::testServer to run the module, exercises missin
 
 ## Export analytical figures
 
-The regular pipeline exports CSV tables and plots under **Download stage results**. The default five-comparison example also includes analytical figures in Figures.zip. For additional phenotypes and metabolite measurements, the standalone developer tool accepts a supplemental workbook.
+The regular pipeline exports CSV tables and plots under **Toolkits → Release data → Download results and figures**. The default five-comparison example also includes analytical figures in Figures.zip. For additional phenotypes and metabolite measurements, the standalone developer tool accepts a supplemental workbook.
 
 ```r
 library(ProtVis)

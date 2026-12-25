@@ -1,0 +1,63 @@
+# ProtVis 蛋白组分析分步操作指南
+
+## 1. 安装和启动
+
+在新的 R 会话中安装 ProtVis 和配套数据包。下列命令安装开发分支，复现实验时请另行记录实际提交编号。
+
+```r
+options(repos = c(CRAN = "https://cloud.r-project.org"))
+if (!requireNamespace("pak", quietly = TRUE)) install.packages("pak")
+pak::pak(c("anhuikylin/ProtVisDatabase@a58ab605f9d3bd08a2f7db21202b6e129e12446c",
+           "anhuikylin/ProtVis@dev"))
+```
+
+重启 R，在可写的项目目录中启动软件。
+
+```r
+packageVersion("ProtVis")
+packageVersion("ProtVisDatabase")
+packageDescription("ProtVis")[["RemoteSha"]]
+library(ProtVis)
+run_ProtVis()
+```
+
+## 2. 选择输入
+
+- 复现论文时，进入 **Project init → New project**，在 **Built-in example** 选中 **Maxquant_Export.xlsx**，点击 **Load selected built-in example**。请核对文件名，另一个 MaxQuant_output.xlsx 是不同示例。系统将建立包含 30 个样本的项目。该示例已经从 MaxQuant 校正后的报告离子强度开始，无需重新搜库、再次初始化或上传补充表。
+- 分析自己的数据时，进入 **Project init → Data input**，选择来源与数据层级，上传定量表和样本表。样本表的 sample_id 应与数据列名一一对应，group 指定比较组。点击 **Validate and preview**，核对后点击 **Start new project with preview**。如需配置更多分析选项，可在相应分析页面展开 **Show additional analysis tools**。
+
+## 3. 依次运行四项预处理
+
+进入 **Pre-processing**。每一步均在所在页面运行。等出现完成提示后，再进入下一页。每页可在 **Result** 中选择结果，点击 **Download CSV** 下载完整表格。支持绘图的结果可直接下载 PDF。
+
+| 页面 | 按钮 | 论文数据的处理方式 |
+|---|---|---|
+| Within-group Processing | Run Within-group processing | 三个重复中至少两个检出时保留该组，用已检出重复的平均值补足缺失值。查看 Intensities，对应 S4 |
+| Data Transformation | Run Transformation | 对报告离子强度进行尺度转换及 log₂ 转换 |
+| Data Imputation | Run Imputation | KNN，随机种子 12345。最终为 11,050 个蛋白和 30 个样本，对应 S5 |
+| Data Normalization | Run Normalization | 样本中位数中心化，按蛋白平移，并将原始缺失位置还原为基线 1，对应 S6 |
+
+内置数据的这些设置用于复算论文结果。对自己的矩阵，请根据页面中的实际参数和输入尺度选择方法。重新执行已完成的预处理步骤会使依赖它的后续结果失效，需要依次重算。
+
+## 4. 统计蛋白与检查样本
+
+- **Data summary → Protein counts & cumulative abundance**。选择 **Before imputation** 和 **Linear**，按 group 统计，最少检出 1 个重复，按 genotype 排序并选择 Observed mean。点击 Calculate，分别下载蛋白数量、累积丰度和 PDF，对应图 4C、4D。
+- **Data summary → Overview**。保留 **PCA subsets = Auto**，勾选 **Calculate UMAP**，点击 **Run PCA, UMAP and correlation**。依次查看 Pearson、Root、Shoot 和 UMAP。Pearson 矩阵应为 30 × 30。Root 的 PC1 和 PC2 方差解释率为 43.1% 和 12.6%，Shoot 为 47.2% 和 18.9%。分组织比例可在整套结果的 Figures.zip 中核对。
+
+## 5. 差异蛋白及富集分析
+
+进入 **Downstream analysis**。
+
+1. **DEP analysis**。保留 **Dataset default**，绝对 log₂FC 阈值为 1，FDR 阈值为 0.05。不上传比较表。点击 **Run Differential analysis**，选择 Counts。按 B73 减 Y12 的方向，Root VE、V1–V2、V4 及 Shoot VE–V2、V4–V8 五组的差异蛋白总数依次为 3,602、3,666、3,805、3,735、3,729。使用其他数据时可选 Welch 或 limma。批量 limma 比较表使用 contrast、numerator、reference 三列。
+2. **Enrichment analysis**。内置示例保持背景上传框为空，点击 **Run KEGG enrichment**。选择 Significant 查看 32 条显著富集记录。自己的数据需上传包含 t2g.kegg（TERM、GENE）和 t2n.kegg（TERM、NAME）两张表的工作簿。
+3. **GSEA analysis**。论文示例保留内置基因集，置换次数设为 50000，点击 **Run GSEA**。Scores 对应 S12 的六项检验，Hits 对应 S13，选择发育时期可查看运行富集曲线。自定义 GMT 每行使用制表符分隔基因集名、描述和成员 ID，ID 须与定量矩阵匹配。KEGG 和 GSEA 均依赖差异分析，两者可以交换顺序。
+4. **Correlation network** 为可选分析。在本页设置相关系数绝对值阈值和最大节点数，运行后分别查看 Nodes 和 Edges。
+
+## 6. 保存与下载
+
+- **Project init → Save and restore** 可保存当前检查点、恢复最近一次检查点或载入可信 RDS。需要保留全部阶段历史时，可在 **Data summary → Dataset explorer** 下载 Project with stage history。
+- **Toolkits → Release data** 中的 **Download results and figures** 汇总已完成的分析。使用论文默认设置完成上述步骤后，压缩包中的 Figures.zip 包含论文蛋白组分析图和绘图数据。也可分别下载 Dataset RDS、Analysis report 和 Project archive。
+
+## 7. 解释边界
+
+论文示例保留了历史的缺失值基线和 GSEA 名义 P 值算法。单组检出时的差异估计受基线影响，且基因型与标记体系存在混杂。按观察方向选尾、以全部置换为分母的 P 值可能高估显著性。自定义基因集采用双侧绝对 ES 检验。额外代谢物、表型测量和实验照片需要各自的原始材料。

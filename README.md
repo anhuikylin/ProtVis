@@ -2,7 +2,9 @@
 
 The manuscript reports R 4.5.3, ProtVis 0.9.16 and [ProtVisDatabase 0.1.4](https://github.com/anhuikylin/ProtVisDatabase/tree/1b253c5df6061bee46842ebbc9ddc7fabaa77f1c). The current app requires ProtVisDatabase 0.1.6 or later for bundled study inputs.
 
-In **Project init → New project**, select **Maxquant_Export.xlsx** and click **Load selected built-in example**. This starts a new project with the bundled 30-channel input. Open **Pre-processing → Pipeline and export** and choose **Run full pipeline**. The same stages handle uploaded experiments. Inspect the stage tables under Pre-processing, Data summary → Overview, DEP analysis, Enrichment analysis and GSEA analysis. Select **Download stage results** for CSV and PDF files.
+[中文分步操作指南](dev/publication/Guide_zh.md)
+
+In **Project init → New project**, choose **Maxquant_Export.xlsx** and click **Load selected built-in example**. For your own measurements, use **Project init → Data input**. Run the four pages under **Pre-processing** in order, starting with **Within-group Processing**. Continue to **Data summary → Overview**, then **Downstream analysis → DEP analysis**, **Enrichment analysis** and **GSEA analysis**. Each page reads the active dataset and offers its own settings, results and downloads. Use **Toolkits → Release data** for a combined download.
 
 See [B73/Y12 publication reproduction](dev/publication/README.md) for the study profile, PDF and CSV export, and automated checks.
 

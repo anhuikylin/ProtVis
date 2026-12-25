@@ -176,10 +176,13 @@
   legacy <- isTRUE(dep$legacy) && is.null(p$sets)
   sets <- p$sets
   bg <- p$background
+  previous <- d$analysis_results$enrichment
+  only_ora <- identical(p$branch,"enrichment")
+  only_gsea <- identical(p$branch,"gsea")
   if (bundled) {
     paths <- .pv_study_paths()
-    if (is.null(bg)) bg <- .pv_pub_background(paths[2])
-    if (is.null(sets)) sets <- .pv_pub_sets(paths[3])
+    if (!only_gsea && is.null(bg)) bg <- .pv_pub_background(paths[2])
+    if (!only_ora && is.null(sets)) sets <- .pv_pub_sets(paths[3])
   }
   draws <- as.integer(p$permutations %||% 1000L)
   if (!is.finite(draws) || draws<0L || draws>50000L) stop("Choose 0 to 50000 permutations.")
@@ -218,6 +221,11 @@
     significant=if(nrow(as.data.frame(hits))) hits[hits$adjusted<.05,,drop=FALSE] else data.frame(),
     GSEA=gsea,custom_background=if (!is.null(p$background)) TRUE, skipped=skipped,permutations=draws,
     tail=if(legacy) "Historical observed tail / all draws (exploratory)" else "Two-sided absolute ES / all draws")
+  if (only_gsea || only_ora) {
+    keep <- if (only_gsea) c("table","significant","custom_background") else
+      c("GSEA","skipped","permutations","tail")
+    for (field in keep) d$analysis_results$enrichment[[field]] <- previous[[field]]
+  }
   d
 }
 
@@ -228,6 +236,7 @@
     dimensionality_reduction=c(list(PCA=z$scores,Variance=z$variance_explained,
       UMAP=z$embedding,Pearson=z$correlation),lapply(z$subsets,function(v) v$scores)),
     differential_analysis=c(list(Counts=z$counts),z$fits,list(Results=z$table)),
+    network=list(Edges=z$edges,Nodes=z$nodes),
     enrichment=list(Enrichment=z$table,Significant=z$significant),
     gsea=list(),
     list(Matrix=z$result_table))
@@ -276,25 +285,135 @@
   .pv_tables(d,stage)
 }
 
-.pv_results_ui <- function(stage,ui) {
+.pv_stage_title <- function(stage) switch(stage,
+  noise_correction="Within-group processing", transformation="Transformation",
+  imputation="Imputation", normalization="Normalization",
+  dimensionality_reduction="PCA, UMAP and correlation",
+  differential_analysis="Differential analysis", enrichment="KEGG enrichment",
+  gsea="GSEA", network="Correlation network")
+
+.pv_stage_controls <- function(stage,ns) {
+  selector <- function(id,label,choices) shiny::selectInput(ns(id),label,choices)
+  number <- function(id,label,value,min,max,step) shiny::numericInput(ns(id),label,value,min,max,step)
+  controls <- switch(stage,
+    noise_correction=number("max_missing","Maximum missing fraction",.5,0,.99,.05),
+    transformation=selector("transform_method","Transformation",c("log2","log10","ln","none")),
+    imputation=selector("imputation_method","Imputation",c("median","min","knn","zero","none")),
+    normalization=selector("normalization_method","Normalization",c("median","mean","quantile","zscore","none")),
+    dimensionality_reduction=shiny::tagList(
+      selector("split_by","PCA subsets",c("Auto"="auto","All samples"="")),
+      shiny::checkboxInput(ns("embed"),"Calculate UMAP",TRUE)),
+    differential_analysis=shiny::tagList(
+      selector("engine","Differential method",c("Dataset default"="auto","limma"="limma","Welch"="welch")),
+      shiny::conditionalPanel("output.example !== 'yes' || input.engine !== 'auto'",ns=ns,
+        selector("first_group","Numerator",NULL),selector("second_group","Reference",NULL)),
+      shiny::fileInput(ns("contrasts"),"Optional limma contrasts CSV (contrast, numerator, reference)",accept=".csv"),
+      number("fold","Absolute log2 fold change",1,0,Inf,.1),
+      number("fdr","FDR threshold",.05,.0001,1,.01)),
+    enrichment=shiny::fileInput(ns("background"),"KEGG workbook (t2g.kegg, t2n.kegg)",accept=".xlsx"),
+    gsea=shiny::tagList(
+      shiny::fileInput(ns("gmt"),"Gene sets (GMT)",accept=".gmt"),
+      number("permutations","Permutations per set",50000,0,50000,1000)),
+    network=shiny::tagList(number("threshold","Minimum absolute correlation",.8,0,1,.05),
+                          number("max_nodes","Maximum nodes",100,2,1000,1)))
+  if (stage %in% protvis_stage_order()[1:4])
+    controls <- shiny::conditionalPanel("output.example !== 'yes'",ns=ns,controls)
+  shiny::div(style="margin:12px;",
+    shiny::uiOutput(ns("settings")),controls,
+    shiny::actionButton(ns("compute"),paste("Run",.pv_stage_title(stage)),class="btn-primary"),
+    shiny::textOutput(ns("message")),shiny::uiOutput(ns("panel")))
+}
+
+.pv_results_ui <- function(stage,ui=NULL) {
   ns <- shiny::NS(paste0("results_",stage))
-  shiny::tagList(shiny::uiOutput(ns("actions")),shiny::uiOutput(ns("panel")),ui)
+  shiny::tagList(
+    shiny::conditionalPanel("output.active === 'yes'",ns=ns,.pv_stage_controls(stage,ns)),
+    if (!is.null(ui)) shiny::tagList(
+      shiny::conditionalPanel("output.active === 'yes'",ns=ns,
+        shiny::checkboxInput(ns("advanced"),"Show additional analysis tools",FALSE)),
+      shiny::conditionalPanel("output.active !== 'yes' || input.advanced",ns=ns,ui))
+    else shiny::conditionalPanel("output.active !== 'yes'",ns=ns,
+      shiny::p("Load a dataset in Project init.")))
+}
+
+.pv_run_page <- function(stage,input,state) {
+  d <- shiny::req(state$dataset)
+  node <- if (stage=="gsea") "enrichment" else stage
+  directory <- state$workdir %||% d$checkpoint_info$directory %||% getwd()
+  if (node %in% protvis_stage_order()[1:4] && !is.null(d$checkpoint_info$lineage[[node]]))
+    d <- .pv_parent(d,node,directory)
+  p <- .pv_pipeline_args(input,d)[[node]]
+  if (stage=="network") p <- list(threshold=input$threshold,max_nodes=input$max_nodes)
+  if (node=="enrichment") {
+    p$branch <- stage
+    if (stage=="gsea" && is.null(p$sets) && !.pv_example(d)) stop("Choose a GMT file first.")
+    if (stage=="enrichment" && is.null(p$background) && !.pv_example(d))
+      stop("Choose a KEGG workbook first.")
+  }
+  if (.pv_example(d)) {
+    parent <- protvis_stage_dependencies()[[node]]
+    if (length(parent) && is.null(d$analysis_results[[parent]]))
+      stop("First run ",.pv_stage_title(parent),".")
+  }
+  result <- run_protvis_step(d,node,params=p,checkpoint_dir=directory,stop_on_error=TRUE)
+  .protvis_ui_sync_state(result,state)
+  dep <- result$analysis_results$differential_analysis
+  state$dep_results <- dep$fits %||% if (is.data.frame(dep$table)) list(contrast=dep$table) else list()
+  event <- .protvis_last_event(result)
+  if (identical(event$status,"error")) return(paste("Check output directory:",event$error))
+  z <- result$analysis_results[[node]]
+  if (identical(z$status,"skipped")) return(z$message)
+  if (stage=="enrichment" && !nrow(as.data.frame(z$table))) return("Completed. No matching KEGG terms.")
+  if (stage=="gsea" && !length(z$GSEA)) return("Completed. No informative gene sets.")
+  paste(.pv_stage_title(stage),"completed.")
 }
 
 .pv_node_server <- function(id,state) {
   stage <- force(id)
   shiny::moduleServer(paste0("results_",stage),function(input,output,session) {
-    output$actions <- shiny::renderUI({
-      shiny::req(state$dataset)
-      shiny::div(style="margin:10px 12px;",
-        shiny::actionButton(session$ns("compute"),
-          if(stage=="gsea") "Run pipeline enrichment and GSEA" else
-            paste("Run pipeline",gsub("_"," ",stage))),
-        shiny::span(" Uses the active dataset and settings in Pipeline and export."))
+    output$active <- shiny::renderText(if (is.null(state$dataset)) "no" else "yes")
+    output$example <- shiny::renderText(if (.pv_example(state$dataset)) "yes" else "no")
+    for (key in c("active","example")) shiny::outputOptions(output,key,suspendWhenHidden=FALSE)
+    output$settings <- shiny::renderUI({
+      d <- shiny::req(state$dataset)
+      text <- if (.pv_example(d)) switch(stage,
+        noise_correction="Retain groups with at least two detected replicates.",
+        transformation="Log2 transformation with the reporter intensity scale factor.",
+        imputation="KNN, seed 12345. Rows with over 50% missing values use the mean.",
+        normalization="Sample median centering, row shift and historical missing baseline 1.",
+        dimensionality_reduction="Auto splits PCA by tissue. Pearson uses unrounded imputed values.",
+        differential_analysis="Dataset default runs five matched limma comparisons. Select a method for a single contrast or upload a contrast sheet.",
+        enrichment="Uses the bundled KEGG background unless you supply a workbook.",
+        gsea="Bundled sets use the historical observed-tail P for matched contrasts. This can overstate significance. Custom sets use a two-sided test.",
+        NULL) else if (stage=="differential_analysis") "Default: Welch. A contrast sheet selects limma."
+      shiny::tagList(shiny::strong(sprintf("%s proteins · %s samples",nrow(d$expression_data),ncol(d$expression_data))),
+        if (length(text)) shiny::p(text))
     })
+    design <- shiny::reactive(state$dataset$sample_info)
+    shiny::observeEvent(design(),{
+      info <- design()
+      if (stage=="dimensionality_reduction")
+        shiny::updateSelectInput(session,"split_by",choices=c("Auto"="auto","All samples"="",names(info)),selected="auto")
+      if (stage=="differential_analysis") {
+        groups <- setdiff(unique(info$group),c(NA,"","Unassigned"))
+        for (i in 1:2) shiny::updateSelectInput(session,c("first_group","second_group")[i],
+          choices=groups,selected=if(length(groups)>=i) groups[i] else character())
+      }
+    })
+    message <- shiny::reactiveVal("")
+    output$message <- shiny::renderText(message())
+
     shiny::observeEvent(input$compute,{
-      state$stage_request <- list(stage=if (stage=="gsea") "enrichment" else stage,
-        token=tempfile("step"))
+      shiny::req(input$compute > 0)
+      tryCatch({
+        value <- shiny::withProgress(message=.pv_stage_title(stage),value=.3,
+                                    expr=.pv_run_page(stage,input,state))
+        message(value)
+        shiny::showNotification(value)
+      },error=function(e) {
+        message(conditionMessage(e))
+        shiny::showNotification(conditionMessage(e),type="error")
+      })
     },ignoreInit=TRUE)
     tables <- shiny::reactive(.pv_node_tables(shiny::req(state$dataset),stage))
     selected <- shiny::reactive({
@@ -310,30 +429,55 @@
         stage=="dimensionality_reduction") r$dimensionality_reduction$embedding$error
       if (!length(a) && !length(note)) return(NULL)
       shiny::tags$details(open=NA,style="margin:12px;padding:12px;border:1px solid #b3cedc;",
-        shiny::tags$summary("Current pipeline results · ",gsub("_"," ",stage)),
+        shiny::tags$summary("Results · ",.pv_stage_title(stage)),
         if(length(note)) shiny::p(paste(note,collapse=" · ")),
         if(length(a)) shiny::tagList(
           shiny::selectInput(ns("table"),"Result",names(a)),
           shiny::downloadButton(ns("csv"),"Download CSV"),
-          shiny::uiOutput(ns("chart")),shiny::tableOutput(ns("preview"))))
+          shiny::uiOutput(ns("chart")),shiny::div(style="overflow-x:auto",shiny::tableOutput(ns("preview")))))
     })
     output$preview <- shiny::renderTable(utils::head(selected(),10),rownames=TRUE,digits=6)
-    output$csv <- shiny::downloadHandler(function() paste0(stage,".csv"),function(file)
+    filename <- function(ext) paste0(stage,"_",.protvis_safe_file_name(input$table %||% names(tables())[1]),ext)
+    output$csv <- shiny::downloadHandler(function() filename(".csv"),function(file)
       utils::write.csv(selected(),file,row.names=is.matrix(selected())))
     chart <- shiny::reactive({
       a <- selected()
+      if (!nrow(a)) return(NULL)
+      if (stage %in% protvis_stage_order()[1:4]) return("distribution")
+      if (identical(input$table,"Pearson")) return("correlation")
+      if (identical(input$table,"Counts") && stage=="differential_analysis") return("counts")
+      if (stage=="enrichment" && all(c("pathway","adjusted") %in% names(a))) return("terms")
       if (all(c("PC1","PC2") %in% colnames(a))) return(c("PC1","PC2"))
       if (all(c("UMAP1","UMAP2") %in% colnames(a))) return(c("UMAP1","UMAP2"))
       if (stage=="gsea" && !(input$table %||% "Scores") %in% c("Scores","Hits")) return("curves")
       NULL
     })
     output$chart <- shiny::renderUI({
-      if(length(chart())) shiny::plotOutput(session$ns("plot"),height="300px")
+      if(length(chart())) shiny::tagList(
+        shiny::downloadButton(session$ns("pdf"),"Download PDF"),
+        shiny::plotOutput(session$ns("plot"),height="360px"))
     })
-    output$plot <- shiny::renderPlot({
+    draw <- function() {
       axes <- shiny::req(chart())
       a <- selected()
-      if (identical(axes,"curves")) {
+      if (identical(axes,"distribution")) {
+        vals <- a[,intersect(state$dataset$sample_info$sample_id,colnames(a)),drop=FALSE]
+        graphics::boxplot(as.data.frame(vals),outline=FALSE,show.names=FALSE,
+                          col="#a6d4cf",xlab="Sample index",ylab="Intensity")
+        graphics::axis(1,at=seq_len(ncol(vals)),cex.axis=.7)
+      } else if (identical(axes,"correlation")) {
+        graphics::image(a,zlim=c(-1,1),col=grDevices::hcl.colors(100,"Blue-Red 3"),
+          main="Pearson correlation",xlab="Sample index",ylab="Sample index")
+      } else if (identical(axes,"counts")) {
+        graphics::barplot(t(as.matrix(a[,3:4])),beside=TRUE,names.arg=a$stage,cex.names=.75,
+          col=c("#326DA3","#23866F"),legend.text=names(a)[3:4],ylab="Proteins")
+      } else if (identical(axes,"terms")) {
+        top <- utils::head(a[order(a$adjusted),,drop=FALSE],10)
+        graphics::par(mar=c(4,16,2,1))
+        graphics::barplot(rev(-log10(pmax(top$adjusted,.Machine$double.xmin))),horiz=TRUE,
+          names.arg=rev(paste(top$stage,top$direction,top$term)),las=1,cex.names=.7,
+          col="#23866F",xlab="-log10 adjusted P")
+      } else if (identical(axes,"curves")) {
         graphics::matplot(a,type="l",lty=1,xlab="Rank",ylab="Running ES")
         graphics::legend("topright",colnames(a),col=seq_len(ncol(a)),lty=1,cex=.7)
       } else {
@@ -343,6 +487,12 @@
                        xlab=axes[1],ylab=axes[2])
         graphics::legend("topright",levels(g),col=seq_len(nlevels(g)),pch=19,cex=.7)
       }
+    }
+    output$plot <- shiny::renderPlot(draw())
+    output$pdf <- shiny::downloadHandler(function() filename(".pdf"),function(file) {
+      grDevices::pdf(file,width=8,height=5,useDingbats=FALSE)
+      on.exit(grDevices::dev.off())
+      draw()
     })
   })
 }
@@ -370,7 +520,7 @@
   on.exit(unlink(tmp,recursive=TRUE),add=TRUE)
   write <- function(x,key) utils::write.csv(x,file.path(tmp,paste0(key,".csv")),row.names=is.matrix(x))
   write(d$sample_info,"samples")
-  for (stage in c(protvis_stage_order()[1:7],"gsea")) {
+  for (stage in c(protvis_stage_order(),"gsea")) {
     tables <- .pv_node_tables(d,stage)
     keys <- make.unique(vapply(names(tables),.protvis_safe_file_name,""))
     for (i in seq_along(tables)) write(tables[[i]],paste0(stage,"_",keys[i]))
@@ -415,7 +565,7 @@
       }
     }
   },finally=grDevices::dev.off())
-  if (isTRUE(r$differential_analysis$legacy) &&
+  if (!is.null(r$enrichment$table) && isTRUE(r$differential_analysis$legacy) &&
       identical(r$enrichment$tail,"Historical observed tail / all draws (exploratory)") &&
       setequal(names(r$dimensionality_reduction$subsets),c("Shoot","Root")) &&
       length(r$enrichment$GSEA)==2L && is.null(r$enrichment$custom_background)) {
@@ -423,4 +573,56 @@
             is.data.frame(r$dimensionality_reduction$embedding))
   }
   zip::zipr(file,list.files(tmp,full.names=TRUE))
+}
+
+# Checkpoints and downloads only. Analysis inputs belong to the individual pages.
+.pv_project_files <- function(id,state) {
+  shiny::moduleServer(id,function(input,output,session) {
+    directory <- function() .protvis_ui_checkpoint_dir(input,state)
+    current <- shiny::reactive(shiny::req(state$dataset))
+    output$status <- shiny::renderUI({
+      if (is.null(state$dataset)) return(shiny::p("No project loaded."))
+      shiny::p("Active project: ",state$workdir," · ",nrow(current()$expression_data),
+               " proteins · ",ncol(current()$expression_data)," samples")
+    })
+    status <- shiny::reactiveVal("")
+    output$error_details <- shiny::renderText(status())
+    attempt <- function(expr) tryCatch(expr,error=function(e) {
+      status(conditionMessage(e))
+      shiny::showNotification(conditionMessage(e),type="error")
+    })
+    activate <- function(d) {
+      validate_protvis_dataset(d)
+      state$workdir <- d$checkpoint_info$directory
+      state$data_source <- d$metadata$source %||% "user"
+      state$dataset_history <- list()
+      state$dep_results <- d$analysis_results$differential_analysis$fits %||% list()
+      .protvis_ui_sync_state(d,state)
+      status("Checkpoint restored.")
+    }
+    shiny::observeEvent(input$save_checkpoint,attempt({
+      file <- save_protvis_checkpoint(current(),directory(),stage="manual")
+      status(paste("Saved",file))
+    }),ignoreInit=TRUE)
+    shiny::observeEvent(input$restore,attempt({
+      activate(restore_protvis_checkpoint(directory()))
+    }),ignoreInit=TRUE)
+    shiny::observeEvent(input$checkpoint_upload,attempt({
+      value <- restore_protvis_checkpoint(input$checkpoint_upload$datapath)
+      activate(.pv_relocate(value,tempfile("restored-",tmpdir=directory())))
+    }),ignoreInit=TRUE)
+    output$tables_zip <- shiny::downloadHandler("ProtVis_results.zip",function(file)
+      .pv_results_zip(current(),file))
+    output$download_rds <- shiny::downloadHandler("ProtVis_dataset.rds",function(file)
+      saveRDS(current(),file))
+    output$download_report <- shiny::downloadHandler("ProtVis_report.html",function(file)
+      write_protvis_report(current(),file))
+    output$download_bundle <- shiny::downloadHandler("ProtVis_project.zip",function(file) {
+      tmp <- tempfile("project-")
+      dir.create(tmp)
+      on.exit(unlink(tmp,recursive=TRUE),add=TRUE)
+      folder <- export_protvis_dataset(current(),tmp)
+      zip::zipr(file,folder)
+    })
+  })
 }

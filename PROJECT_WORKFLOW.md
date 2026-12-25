@@ -1,10 +1,25 @@
 # ProtVis project workflow
 
-## Running the pipeline
+## Analysis pages
 
-In **Project init → New project**, select **Maxquant_Export.xlsx** and click **Load selected built-in example**. This starts a new project with the bundled 30-channel input. Open **Pre-processing → Pipeline and export** and choose **Run full pipeline**. The same stages handle uploaded experiments. Inspect the stage tables under Pre-processing, Data summary → Overview, DEP analysis, Enrichment analysis and GSEA analysis. Select **Download stage results** for CSV and PDF files.
+In **Project init → New project**, choose **Maxquant_Export.xlsx** and click **Load selected built-in example**. For your own measurements, use **Project init → Data input**. Run the four pages under **Pre-processing** in order, starting with **Within-group Processing**. Continue to **Data summary → Overview**, then **Downstream analysis → DEP analysis**, **Enrichment analysis** and **GSEA analysis**. Each page reads the active dataset and offers its own settings, results and downloads. Use **Toolkits → Release data** for a combined download.
 
-Use **Run selected node** or the pipeline action on each analysis page to process one step. Rerunning a preprocessing step reloads its input checkpoint and invalidates dependent results. Choose **Before imputation** for protein counts and cumulative abundance.
+| Menu | Page | Action |
+| --- | --- | --- |
+| Pre-processing | Within-group Processing | Filter replicates and inspect corrected intensities. |
+| Pre-processing | Data Transformation | Set the transformation and run it. |
+| Pre-processing | Data Imputation | Fill missing values and inspect the matrix. |
+| Pre-processing | Data Normalization | Normalize the imputed matrix. |
+| Data summary | Protein counts & cumulative abundance | Choose Before imputation and the appropriate intensity scale. |
+| Data summary | Overview | Choose PCA subsets and whether to include UMAP. Inspect Pearson correlations here. |
+| Downstream analysis | DEP analysis | Choose a test, groups, optional contrasts CSV and thresholds. |
+| Downstream analysis | Enrichment analysis | Use a KEGG background and run overrepresentation analysis. |
+| Downstream analysis | GSEA analysis | Select gene sets and the permutation count. |
+| Downstream analysis | Correlation network | Choose an edge threshold and maximum node count. |
+| Project init | Save and restore | Save or reopen checkpoints. |
+| Toolkits | Release data | Download tables, figures, report, RDS or a project archive. |
+
+For the bundled reporters, leave the displayed preprocessing defaults in place, keep PCA subsets on Auto, enable UMAP and use Dataset default for differential analysis. Leave optional uploads empty and use 50,000 permutations. KEGG and GSEA can run in either order after DEP analysis. Rerunning one preserves the other. Rerunning a preprocessing step reloads its input checkpoint and invalidates dependent results. Choose **Before imputation** for protein counts and cumulative abundance.
 
 For uploaded matrices, assign sample_id and group in the sample sheet. Choose a metadata field to split PCA. Select two groups for Welch or limma, or supply a CSV with columns `contrast,numerator,reference` to run multiple limma comparisons. Supply a KEGG workbook with t2g.kegg (TERM, GENE) and t2n.kegg (TERM, NAME) or upload a tab-separated GMT containing term, description and feature IDs. IDs must match the matrix. The GSEA permutation count can be set from 0 (score only) to 50,000 per set. Custom sets use a two-sided absolute-score test. Uninformative sets are skipped.
 
@@ -18,7 +33,7 @@ The seven MSstatsConvert inputs supply ten mapped examples. The eight existing p
 
 ## Import and validation
 
-Start from **Project init → Data input**. For the bundled data use **Pre-processing → Pipeline and export → Maxquant_Export.xlsx**. For a new Sage search use **Project init → New project → Raw → Search** with mzML and FASTA. Convert vendor raw files externally.
+Start from **Project init → Data input**. For the bundled data use **Project init → New project → Maxquant_Export.xlsx**. For a new Sage search use **Project init → New project → Raw → Search** with mzML and FASTA. Convert vendor raw files externally.
 
 Native mode uses the existing MaxQuant, Proteome Discoverer, DIA-NN, Spectronaut, FragPipe, Skyline, OpenMS and custom matrix parsers. Review inferred columns before committing. For wide tables each row should already represent a distinct protein group. In long mode select PSM, precursor, peptide or protein group and map the following columns.
 
@@ -36,9 +51,9 @@ Resolve shared peptides, decoys and contaminants before long-format aggregation.
 
 **Data summary → Dataset explorer** displays samples, features, abundance, annotations, results, history and stage status. Select a saved checkpoint and press **Inspect**. The active matrix remains unchanged. **Compare with active** reports gains, losses and changed cells for matching identifiers. Use **View active** to exit.
 
-- **Resume** continues the canonical pipeline from the selected state in a new directory. A failed stage can be retried from the pipeline panel.
+- **Resume** continues the canonical pipeline from the selected state in a new directory. A failed stage can be retried on its analysis page.
 - **Revise completed steps** uses the saved parent of a preprocessing node. Edit the JSON settings, for example `{"method":"median"}` for imputation. Inspect the affected nodes first. Completed dependent pipeline nodes run in a new revision directory. The original state remains available as a before_revision checkpoint. Changing PCA does not rerun differential analysis. Standalone Shiny analyses and external searches require a new run when their inputs change.
-- **Project with stage history** downloads a portable RDS with the current branch's import and pipeline snapshots. Open trusted files through **Pipeline and export → Restore uploaded checkpoint**. A plain dataset RDS contains the current state only. Revisions requiring missing parents fail explicitly. External software, large external input files and remote services remain separate dependencies.
+- **Project with stage history** downloads a portable RDS with the current branch's import and pipeline snapshots. Open trusted files through **Project init → Save and restore**. A plain dataset RDS contains the current state only. Revisions requiring missing parents fail explicitly. External software, large external input files and remote services remain separate dependencies.
 
 ## Results and candidates
 

@@ -590,6 +590,9 @@ run_protvis_step <- function(dataset, stage, params = list(),
   candidate <- .protvis_new_analysis_dataset(
     .protvis_clear_downstream(dataset, stage), stage, params
   )
+  # KEGG and GSEA are sibling analyses of the same contrast tables.
+  if (stage=="enrichment" && !is.null(params$branch))
+    candidate$analysis_results$enrichment <- dataset$analysis_results$enrichment
   result <- tryCatch(
     .protvis_run_stage(candidate, stage, params),
     error = function(e) e
