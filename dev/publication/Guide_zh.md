@@ -76,3 +76,19 @@ run_ProtVis()
 ## 7. 解释边界
 
 论文示例保留了历史的缺失值基线和 GSEA 名义 P 值算法。单组检出时的差异估计受基线影响，且基因型与标记体系存在混杂。按观察方向选尾、以全部置换为分母的 P 值可能高估显著性。自定义基因集采用双侧绝对 ES 检验。额外代谢物、表型测量和实验照片需要各自的原始材料。
+## 8. 文章主图（Figures 1–6）与菜单/导出对照表
+
+下表总结 ProtVis v0.9.16 软件菜单、R 接口函数与 `Figures.zip` 批量导出文件的对应关系（示意框架图与实验照片不在自动绘图范围内）：
+
+| 主图 / 子图 | 对应内容 | Shiny 菜单 / R 函数入口 | `Figures.zip` 对应输出 |
+| :--- | :--- | :--- | :--- |
+| **Figure 1** | 工作流总览、四组学整合（Transcriptomics / Metabolomics / Genomics / Epigenomics）及功能/PTM 分析 | `Multi-omics` 菜单；R 接口 `integrate_multi_omics_table()`、`multi_omics_integrator_ui/server()` | 可在界面导出整合结果表（CSV）与图（PNG） |
+| **Figure 2** | Raw → mzML 转换与多软件检索接入、标准化 `ProtVis_dataset` 构建 | `Project init → Data input`；R 接口 `protvis_detect_raw_converter()`、`protvis_convert_raw_to_mzml()` | `ProtVis_dataset` RDS 与质控日志 |
+| **Figure 3A–B** | `ProtVis_dataset` 标准化数据结构与三模式断点恢复（Resume / Inspect / Revise） | `Project init → Save and restore`、`Data summary → Project Dashboard`、`Dataset explorer` | 检查点文件与带阶段历史的 Project archive |
+| **Figure 4C–D** | 蛋白检出计数（4C）与累积丰度曲线（4D） | `Data summary → Protein abundance → Protein counts / Cumulative abundance` | `Fig4C-H_QC.pdf`、`Fig4C_counts.csv`、`Fig4D_cumulative.csv`、`S4_by_accession.pdf`、`S4_by_sample.pdf` |
+| **Figure 4E–H** | 填补前后（4E–4F）与归一化前后（4G–4H）质控分布 | `Pre-processing → Data Imputation / Data Normalization`（对应 S4/S5/S6） | `Fig4C-H_QC.pdf`、`S4.csv`、`S5.csv`、`S6.csv` |
+| **Figure 4I** | B73 与 Y12 跨组织/发育时期 UMAP 降维 | `Data summary → Overview`（勾选 `Calculate UMAP`） | `Fig4I_UMAP.pdf`、`Fig4I_UMAP.csv` |
+| **Figure 4J** | 30 × 30 样本 Pearson 相关性热图（色标 −0.5 至 1.0） | `Data summary → Overview → Result → Pearson` | `Fig4J_Pearson.pdf`、`Fig4J_Pearson.csv`、`S7.csv` |
+| **Figure 5A–C** | 分组织 PCA（5A）、差异蛋白计数（5B）与 KEGG 富集（5C）；Root 对应 Fig S2A–C | `Data summary → Overview`、`Downstream analysis → DEP analysis / Enrichment analysis` | `Fig5A_PCA.pdf`、`Fig5B_DEP.pdf`、`Fig5C_KEGG.pdf`（及 `FigS2A/B/C` 与对应 CSV） |
+| **Figure 5D–F** | GSEA 汇总表（5D）与运行富集曲线（5E：`M00039`；5F：`M00137`；Fig S3：`map00940`） | `Downstream analysis → GSEA analysis`（置换 50,000 次） | `Fig5D_GSEA.pdf`、`Fig5E_GSEA.pdf`、`Fig5F_GSEA.pdf`、`FigS3_GSEA.pdf`、`GSEA_hits.csv` |
+| **Figure 6A/B/D/E/H** | 叶片木质部导管、水力导度与抗旱表型统计图（含 Fig S7A–B；需提供外部表型原始表） | `Toolkits → Release data`；R 接口 `protvis_export_figures()` | `Fig6_S7_traits.pdf`、`Traits_raw.csv`、`Traits_summary.csv`（以及需外部代谢物表的 `FigS4–S6`） |
