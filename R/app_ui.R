@@ -74,7 +74,7 @@ golem_add_external_resources <- function() {
       type = "image/x-icon",
       href = "https://raw.githubusercontent.com/anhuikylin/ProtVis/dev/app/www/ProtVis_ico.ico"
     ),
-    shiny::tags$style(shiny::HTML("
+    shiny::tags$link(rel = "stylesheet", type = "text/css", href = "www/protvis-theme.css"), shiny::tags$style(shiny::HTML("
       :root {
         --pv-bg: #f5f8fb;
         --pv-surface: #ffffff;
@@ -1161,13 +1161,13 @@ app_ui <- function(request) {
       title = "ProtVis", id = "protvis_nav",
       theme = bslib::bs_theme(
         version = 5,
-        bootswatch = "lumen",
-        bg = "#f8fbff",
-        fg = "#1f3447",
-        primary = "#1787c9",
-        secondary = "#657789",
-        success = "#2fb176",
-        info = "#56b6d9"
+        # Flat modern theme (no Lumen bevels)
+        bg = "#f1f5f9",
+        fg = "#0f172a",
+        primary = "#0f62fe",
+        secondary = "#475569",
+        success = "#0284c7",
+        info = "#0ea5e9"
       ),
 
       bslib::nav_panel(
