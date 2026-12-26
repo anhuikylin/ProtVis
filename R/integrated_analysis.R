@@ -373,7 +373,7 @@
   p <- .pv_pipeline_args(input,d)[[node]]
   if (stage=="differential_analysis" && is.null(input$contrasts) &&
       !is.null(queued_contrasts) && nrow(queued_contrasts) > 0L) {
-    p$contrasts <- queued_contrasts
+    p$contrasts <- stats::setNames(lapply(seq_len(nrow(queued_contrasts)), function(i) c(as.character(queued_contrasts$numerator[i]), as.character(queued_contrasts$reference[i]))), as.character(queued_contrasts$contrast))
     demo_stages <- c("Root_VE", "Root_V1-V2", "Root_V4", "Shoot_VE-V2", "Shoot_V4-V8")
     demo_num <- paste0("B73_", demo_stages)
     demo_ref <- paste0("Y12_", demo_stages)
