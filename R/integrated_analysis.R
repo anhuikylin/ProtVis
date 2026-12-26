@@ -326,8 +326,15 @@
       shiny::checkboxInput(ns("embed"),"Calculate UMAP",TRUE)),
     differential_analysis=shiny::tagList(
       selector("engine","Differential method",c("Dataset default"="auto","limma"="limma","Welch"="welch")),
-      shiny::conditionalPanel("output.example !== 'yes' || input.engine !== 'auto'",ns=ns,
-        selector("first_group","Numerator",NULL),selector("second_group","Reference",NULL)),
+     selector("first_group","Numerator",NULL),
+      selector("second_group","Reference",NULL),
+      shiny::div(
+        style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;",
+        shiny::actionButton(ns("add_contrast"),"Add comparison",class="btn-sm btn-default"),
+        shiny::actionButton(ns("add_demo_contrasts"),"Add B73 vs Y12 stages",class="btn-sm btn-default"),
+        shiny::actionButton(ns("clear_contrasts"),"Clear comparisons",class="btn-sm btn-default")
+      ),
+      shiny::uiOutput(ns("selected_contrasts_ui")),
       shiny::fileInput(ns("contrasts"),"Optional limma contrasts CSV (contrast, numerator, reference)",accept=".csv"),
       number("fold","Absolute log2 fold change",1,0,Inf,.1),
       number("fdr","FDR threshold",.05,.0001,1,.01)),
@@ -357,13 +364,25 @@
       shiny::p("Load a dataset in Project init.")))
 }
 
-.pv_run_page <- function(stage,input,state) {
+.pv_run_page <- function(stage,input,state,queued_contrasts=NULL) {
   d <- shiny::req(state$dataset)
   node <- if (stage=="gsea") "enrichment" else stage
   directory <- state$workdir %||% d$checkpoint_info$directory %||% getwd()
   if (node %in% protvis_stage_order()[1:4] && !is.null(d$checkpoint_info$lineage[[node]]))
     d <- .pv_parent(d,node,directory)
   p <- .pv_pipeline_args(input,d)[[node]]
+  if (stage=="differential_analysis" && is.null(input$contrasts) &&
+      !is.null(queued_contrasts) && nrow(queued_contrasts) > 0L) {
+    p$contrasts <- stats::setNames(lapply(seq_len(nrow(queued_contrasts)), function(i) c(as.character(queued_contrasts$numerator[i]), as.character(queued_contrasts$reference[i]))), as.character(queued_contrasts$contrast))
+    demo_stages <- c("Root_VE", "Root_V1-V2", "Root_V4", "Shoot_VE-V2", "Shoot_V4-V8")
+    demo_num <- paste0("B73_", demo_stages)
+    demo_ref <- paste0("Y12_", demo_stages)
+    is_demo_five <- .pv_example(d) && identical(input$engine, "auto") &&
+      nrow(queued_contrasts) == length(demo_stages) &&
+      setequal(paste(queued_contrasts$numerator, queued_contrasts$reference, sep="::"),
+               paste(demo_num, demo_ref, sep="::"))
+    p$method <- if (is_demo_five) "archived_limma" else "limma"
+  }
   if (stage=="network") p <- list(threshold=input$threshold,max_nodes=input$max_nodes)
   if (node=="enrichment") {
     p$branch <- stage
@@ -423,12 +442,82 @@
     })
     message <- shiny::reactiveVal("")
     output$message <- shiny::renderText(message())
+    queued_contrasts <- shiny::reactiveVal(data.frame(
+      contrast=character(0), numerator=character(0), reference=character(0),
+      stringsAsFactors=FALSE
+    ))
+    if (stage=="differential_analysis") {
+      shiny::observeEvent(input$add_contrast, {
+        num <- input$first_group; ref <- input$second_group
+        shiny::req(nzchar(num), nzchar(ref))
+        if (identical(num, ref)) {
+          shiny::showNotification("Numerator and reference must be different.", type="warning")
+          return()
+        }
+        cur <- queued_contrasts()
+        key <- paste0(num, "_vs_", ref)
+        if (key %in% cur$contrast) {
+          shiny::showNotification("Comparison already added.", type="message")
+          return()
+        }
+        row <- data.frame(contrast=key, numerator=num, reference=ref, stringsAsFactors=FALSE)
+        queued_contrasts(rbind(cur, row))
+      }, ignoreInit=TRUE)
+      shiny::observeEvent(input$add_demo_contrasts, {
+        info <- state$dataset$sample_info
+        grps <- unique(as.character(info$group))
+        b73 <- grps[grepl("^B73_", grps)]
+        pairs <- lapply(b73, function(g) {
+          st <- sub("^B73_", "", g)
+          ref <- paste0("Y12_", st)
+          if (ref %in% grps) {
+            data.frame(contrast=paste0(g, "_vs_", ref), numerator=g, reference=ref, stringsAsFactors=FALSE)
+          } else NULL
+        })
+        pairs <- Filter(Negate(is.null), pairs)
+        if (!length(pairs)) {
+          shiny::showNotification("No paired B73 vs Y12 stage groups found.", type="warning")
+          return()
+        }
+        add_df <- do.call(rbind, pairs)
+        cur <- queued_contrasts()
+        add_df <- add_df[!(add_df$contrast %in% cur$contrast), , drop=FALSE]
+        if (nrow(add_df) > 0L) queued_contrasts(rbind(cur, add_df))
+      }, ignoreInit=TRUE)
+      shiny::observeEvent(input$clear_contrasts, {
+        queued_contrasts(data.frame(
+          contrast=character(0), numerator=character(0), reference=character(0),
+          stringsAsFactors=FALSE
+        ))
+      }, ignoreInit=TRUE)
+      output$selected_contrasts_ui <- shiny::renderUI({
+        cur <- queued_contrasts()
+        if (!nrow(cur)) return(NULL)
+        rows <- lapply(seq_len(nrow(cur)), function(i) {
+          shiny::tags$tr(
+            shiny::tags$td(style="padding:2px 6px;", cur$contrast[i]),
+            shiny::tags$td(style="padding:2px 6px;", cur$numerator[i]),
+            shiny::tags$td(style="padding:2px 6px;", cur$reference[i])
+          )
+        })
+        shiny::tags$table(
+          class="table table-condensed table-bordered",
+          style="font-size:12px;margin-bottom:8px;",
+          shiny::tags$thead(shiny::tags$tr(
+            shiny::tags$th(style="padding:2px 6px;", "Contrast"),
+            shiny::tags$th(style="padding:2px 6px;", "Numerator"),
+            shiny::tags$th(style="padding:2px 6px;", "Reference")
+          )),
+          shiny::tags$tbody(rows)
+        )
+      })
+    }
 
     shiny::observeEvent(input$compute,{
       shiny::req(input$compute > 0)
       tryCatch({
         value <- shiny::withProgress(message=.pv_stage_title(stage),value=.3,
-                                    expr=.pv_run_page(stage,input,state))
+                                    expr=.pv_run_page(stage,input,state,queued_contrasts=if(stage=="differential_analysis") queued_contrasts() else NULL))
         message(value)
         shiny::showNotification(value)
       },error=function(e) {
@@ -566,7 +655,7 @@
             ax_labs <- sprintf("%s (%.1f%%)",axes,100*as.numeric(v$variance_explained[1:2]))
         }
         lab <- switch(tbl,UMAP="UMAP",Shoot="Shoot PCA",Root="Root PCA",tbl)
-        .pf_scatter(a[,c("sample_id",axes),drop=FALSE],state$dataset$sample_info,ax_labs,lab)
+        if (identical(tbl, "UMAP")) .pf_umap_pub(a[, c("sample_id", axes), drop = FALSE], state$dataset$sample_info) else .pf_scatter(a[, c("sample_id", axes), drop = FALSE], state$dataset$sample_info, ax_labs, lab)
       } else {
         info <- state$dataset$sample_info
         g <- factor(info$group[match(a$sample_id,info$sample_id)])
