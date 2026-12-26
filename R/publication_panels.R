@@ -855,3 +855,133 @@
   }
   invisible(NULL)
 }        
+.pf_umap_ellipse <- function(x, y, level = 0.95) {
+  if (length(x) < 3L) return(NULL)
+  cc <- stats::cov(cbind(x, y))
+  if (any(!is.finite(cc))) return(NULL)
+  ev <- eigen(cc, symmetric = TRUE)
+  ang <- seq(0, 2 * pi, length.out = 120L)
+  rad <- sqrt(stats::qchisq(level, df = 2))
+  pts <- t(ev$vectors %*% (t(cbind(cos(ang), sin(ang))) * sqrt(pmax(ev$values, 1e-8)) * rad))
+  cbind(pts[, 1L] + mean(x), pts[, 2L] + mean(y))
+}
+
+.pf_umap_pub <- function(d, meta) {
+  info <- meta[match(d$sample_id, meta$sample_id), , drop = FALSE]
+  stage_order <- c("Root_VE", "Root_V1-V2", "Root_V4", "Shoot_VE-V2", "Shoot_V4-V8")
+  stage_labels <- c(
+    "Root_VE" = "Root VE",
+    "Root_V1-V2" = "Root V1-V2",
+    "Root_V4" = "Root V4",
+    "Shoot_VE-V2" = "Shoot VE-V2",
+    "Shoot_V4-V8" = "Shoot V4-V8"
+  )
+  stage_cols <- c(
+    "Root_VE" = "#C94C38",
+    "Root_V1-V2" = "#3B6291",
+    "Root_V4" = "#46946A",
+    "Shoot_VE-V2" = "#2A8E9D",
+    "Shoot_V4-V8" = "#8A609C"
+  )
+  region_of <- function(st) {
+    ifelse(st %in% c("Root_VE", "Root_V1-V2"), "Root_VE_V2",
+      ifelse(st == "Root_V4", "Root_V4",
+        ifelse(st == "Shoot_VE-V2", "Shoot_VE_V2", "Shoot_V4_V8")))
+  }
+  reg_fill <- c(
+    "Root_VE_V2" = grDevices::adjustcolor("#F4C7BE", alpha.f = 0.32),
+    "Root_V4" = grDevices::adjustcolor("#F5E6C8", alpha.f = 0.35),
+    "Shoot_VE_V2" = grDevices::adjustcolor("#CBE8EC", alpha.f = 0.35),
+    "Shoot_V4_V8" = grDevices::adjustcolor("#E3D4EA", alpha.f = 0.35)
+  )
+  reg_border <- c(
+    "Root_VE_V2" = "#D99183",
+    "Root_V4" = "#C9B17A",
+    "Shoot_VE_V2" = "#79BAC4",
+    "Shoot_V4_V8" = "#B393C2"
+  )
+
+  x <- as.numeric(d[[2L]])
+  y <- as.numeric(d[[3L]])
+  regs <- region_of(as.character(info$stage))
+  el_list <- lapply(names(reg_fill), function(rg) {
+    idx <- which(regs == rg)
+    .pf_umap_ellipse(x[idx], y[idx], level = 0.95)
+  })
+  names(el_list) <- names(reg_fill)
+
+  all_x <- c(x, unlist(lapply(el_list, function(e) if (!is.null(e)) e[, 1L])))
+  all_y <- c(y, unlist(lapply(el_list, function(e) if (!is.null(e)) e[, 2L])))
+  rx <- range(all_x, finite = TRUE)
+  ry <- range(all_y, finite = TRUE)
+  px <- diff(rx) * 0.14
+  py <- diff(ry) * 0.12
+  xlim <- c(rx[1L] - px, rx[2L] + px)
+  ylim <- c(ry[1L] - py, ry[2L] + py)
+
+  old_par <- graphics::par(no.readonly = TRUE)
+  on.exit({
+    graphics::layout(1)
+    graphics::par(old_par)
+  }, add = TRUE)
+  graphics::layout(matrix(c(1L, 2L), nrow = 1L), widths = c(0.27, 0.73))
+
+  # Left panel: Accession + Tissue & stage legend
+  graphics::par(mar = c(1, 0.4, 2.2, 0.2), xaxs = "i", yaxs = "i")
+  graphics::plot.new()
+  graphics::plot.window(xlim = c(0, 100), ylim = c(0, 100))
+  graphics::text(6, 86, "Accession", adj = 0, font = 2, cex = 0.95)
+  graphics::points(13, 77, pch = 16, col = "#1E293B", cex = 1.55)
+  graphics::text(26, 77, "B73", adj = 0, cex = 0.9)
+  graphics::points(13, 68, pch = 17, col = "#1E293B", cex = 1.45)
+  graphics::text(26, 68, "Y12", adj = 0, cex = 0.9)
+  graphics::segments(6, 60.5, 92, 60.5, col = "#D1D5DB", lty = 2, lwd = 0.9)
+  graphics::text(6, 53, "Tissue & stage", adj = 0, font = 2, cex = 0.95)
+  sy <- seq(44, 12, length.out = length(stage_order))
+  for (i in seq_along(stage_order)) {
+    st <- stage_order[i]
+    graphics::points(13, sy[i], pch = 16, col = unname(stage_cols[st]), cex = 1.55)
+    graphics::text(26, sy[i], unname(stage_labels[st]), adj = 0, cex = 0.88)
+  }
+
+  # Right panel: UMAP scatter with ellipses, grid, and group labels
+  graphics::par(mar = c(3.8, 3.8, 2.2, 1.0), mgp = c(2.3, 0.65, 0))
+  graphics::plot(NA, xlim = xlim, ylim = ylim, xlab = "UMAP 1", ylab = "UMAP 2",
+                 main = "UMAP of sample proteomes", cex.main = 1.05, font.main = 1,
+                 las = 1, bty = "o")
+  graphics::grid(col = "#EAECEF", lty = 1, lwd = 0.7)
+  for (rg in names(el_list)) {
+    el <- el_list[[rg]]
+    if (!is.null(el)) {
+      graphics::polygon(el[, 1L], el[, 2L], col = reg_fill[rg],
+                        border = reg_border[rg], lwd = 0.9)
+    }
+  }
+  pch_v <- ifelse(info$genotype == "B73", 21L, 24L)
+  bg_v <- unname(stage_cols[as.character(info$stage)])
+  bg_v[is.na(bg_v)] <- "#64748B"
+  graphics::points(x, y, pch = pch_v, bg = bg_v, col = "white", cex = 1.55, lwd = 0.9)
+
+  # Direct non-overlapping stage labels with short leader segments
+  for (st in stage_order) {
+    idx <- which(info$stage == st)
+    if (!length(idx)) next
+    cx <- mean(x[idx]); cy <- mean(y[idx])
+    off <- switch(st,
+      "Root_VE" = c(-0.18 * diff(xlim), 0.14 * diff(ylim)),
+      "Root_V1-V2" = c(-0.18 * diff(xlim), 0.10 * diff(ylim)),
+      "Root_V4" = c(0.18 * diff(xlim), 0.14 * diff(ylim)),
+      "Shoot_VE-V2" = c(0.18 * diff(xlim), -0.10 * diff(ylim)),
+      "Shoot_V4-V8" = c(0.08 * diff(xlim), -0.15 * diff(ylim)),
+      c(0, 0.10 * diff(ylim))
+    )
+    lx <- pmin(pmax(cx + off[1L], xlim[1L] + 0.10 * diff(xlim)), xlim[2L] - 0.10 * diff(xlim))
+    ly <- pmin(pmax(cy + off[2L], ylim[1L] + 0.06 * diff(ylim)), ylim[2L] - 0.06 * diff(ylim))
+    graphics::segments(cx, cy, lx, ly, col = "#334155", lwd = 0.85)
+    graphics::text(lx, ly, unname(stage_labels[st]),
+                   adj = if (lx < cx) c(1.05, 0.5) else c(-0.05, 0.5),
+                   cex = 0.85, col = "#111827")
+  }
+  graphics::box(lwd = 1.0)
+  invisible(NULL)
+}
