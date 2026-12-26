@@ -1519,12 +1519,7 @@ overview_server <- function(id, shared_state) {
         )
       )
       if (base::isTRUE(base::attr(DR_results$reproduction, "pub_umap"))) {
-        .pf_scatter(
-          DR_results$reproduction,
-          .pv_pub_design(),
-          c("UMAP 1", "UMAP 2"),
-          "UMAP"
-        )
+        .pf_umap_pub(DR_results$reproduction, .pv_pub_design())
       } else {
         print(
         plot_archived_umap(
@@ -1564,12 +1559,7 @@ overview_server <- function(id, shared_state) {
             height = input$dr_plot_height,
             useDingbats = FALSE
           )
-          .pf_scatter(
-            DR_results$reproduction,
-            .pv_pub_design(),
-            c("UMAP 1", "UMAP 2"),
-            "UMAP"
-          )
+         .pf_umap_pub(DR_results$reproduction, .pv_pub_design())
           grDevices::dev.off()
         } else {
           grDevices::pdf(
