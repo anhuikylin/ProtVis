@@ -11,11 +11,21 @@ ProtVis is an R/Shiny app for analyzing and visualizing proteomics and metaprote
 ```r
 if (!requireNamespace("pak", quietly = TRUE)) install.packages("pak")
 pak::pak(c("anhuikylin/ProtVisDatabase", "anhuikylin/ProtVis@dev"))
+```
 
+Or install with `devtools`
+
+```r
+devtools::install_github("anhuikylin/ProtVis@dev")
+```
+
+Run ProtVis
+
+```r
 library(ProtVis)
 run_ProtVis()
 ```
 
-Bundled study examples require ProtVisDatabase 0.1.6 or later.
+Bundled study examples require ProtVisDatabase 0.1.7 or later.
 
 Fei Liang, Henan University · [MIT License](LICENSE) · [Report an issue](https://github.com/anhuikylin/ProtVis/issues)
