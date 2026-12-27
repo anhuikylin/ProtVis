@@ -761,9 +761,15 @@
     return(invisible(NULL))
   }
   avail_stages <- names(gsea)
+  pref_stages <- c("Shoot_VE-V2", "Shoot_V4-V8")
+  avail_stages <- c(pref_stages[pref_stages %in% avail_stages], setdiff(avail_stages, pref_stages))
   all_scores <- do.call(rbind, lapply(avail_stages, function(st) gsea[[st]]$scores))
   avail_terms <- unique(as.character(all_scores$term))
-  if (is.null(pathway) || !nzchar(pathway)) pathway <- avail_terms[1L]
+  pref_terms <- c("M00039", "M00137", "map00940")
+  avail_terms <- c(pref_terms[pref_terms %in% avail_terms], setdiff(avail_terms, pref_terms))
+  if (is.null(pathway) || !nzchar(pathway)){
+  pathway <- if (length(avail_terms) > 1L) "ALL_6" else avail_terms[1L]
+}
   terms_to_plot <- if (identical(pathway, "ALL_6")) avail_terms else intersect(pathway, avail_terms)
   if (!length(terms_to_plot)) terms_to_plot <- avail_terms[1L]
 

@@ -567,15 +567,15 @@
           if (tm %in% names(term_names)) paste0(unname(term_names[tm]), " (", tm, ")") else tm
         }, character(1L))
         pw_choices <- c(
-          stats::setNames(gsea_terms, term_labels),
-          "All 6 panels (3 pathways x 2 stages)" = "ALL_6"
+          "All 6 panels (3 pathways x 2 stages)" = "ALL_6",
+          stats::setNames(gsea_terms, term_labels)
         )
         st_choices <- c(
           "Both stages" = "Both",
           stats::setNames(names(gsea_res), gsub("_", " ", names(gsea_res)))
         )
         shiny::tagList(
-          shiny::selectInput(ns("gsea_pathway"), "GSEA pathway / module", choices = pw_choices, selected = gsea_terms[1L]),
+          shiny::selectInput(ns("gsea_pathway"), "GSEA pathway / module", choices = pw_choices, selected = if (length(gsea_terms) > 1L) "ALL_6" else gsea_terms[1L]),
           shiny::selectInput(ns("gsea_stage"), "GSEA stage", choices = st_choices, selected = "Both")
         )
       }
@@ -609,7 +609,7 @@
     output$chart <- shiny::renderUI({
       if(length(chart())) shiny::tagList(
         shiny::downloadButton(session$ns("pdf"),"Download PDF"),
-       shiny::plotOutput(session$ns("plot"),height=if (identical(chart(),"gsea_pub") && identical(input$gsea_pathway,"ALL_6")) "960px" else if (identical(chart(),"terms") || paper_corr()) "540px" else if (identical(chart(),"gsea_pub")) "440px" else "360px")) 
+       shiny::plotOutput(session$ns("plot"),height=if (identical(chart(),"gsea_pub") && (is.null(input$gsea_pathway) || identical(input$gsea_pathway,"ALL_6"))) "960px" else if (identical(chart(),"terms") || paper_corr()) "540px" else if (identical(chart(),"gsea_pub")) "440px" else "360px")) 
     })
     draw <- function() {
       axes <- shiny::req(chart())
@@ -641,7 +641,7 @@
           col="#23866F",xlab="-log10 adjusted P")
         }
       } else if (identical(axes,"gsea_pub")) {
-        .pf_gsea_pub(state$dataset, pathway = input$gsea_pathway, stage = input$gsea_stage %||% "Both")
+        .pf_gsea_pub(state$dataset, pathway = input$gsea_pathway %||% "ALL_6", stage = input$gsea_stage %||% "Both")
       } else if (identical(axes,"curves")) {
         graphics::matplot(a,type="l",lty=1,xlab="Rank",ylab="Running ES")
         graphics::legend("topright",colnames(a),col=seq_len(ncol(a)),lty=1,cex=.7)
@@ -671,7 +671,7 @@
       if (identical(ch, "terms")) {
         grDevices::pdf(file, width = 7.5, height = 5.8, useDingbats = FALSE)
       } else if (identical(ch, "gsea_pub")) {
-        pw <- input$gsea_pathway
+        pw <- input$gsea_pathway %||% "ALL_6"
         st <- input$gsea_stage %||% "Both"
         if (identical(pw, "ALL_6")) {
           grDevices::pdf(file, width = 10, height = 11, useDingbats = FALSE)
