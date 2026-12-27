@@ -416,6 +416,15 @@ overview_ui <- function(id) {
           bslib::accordion_panel(
             title = "Cumulative protein abundance",
             icon = bsicons::bs_icon("graph-up-arrow"),
+          shiny::selectInput(
+            ns("cum_source"),
+            "Data source",
+            choices = c(
+              "Precursor MS1 intensity (Figure 4D)" = "precursor",
+              "Active expression matrix" = "active"
+            ),
+            selected = "precursor"
+          ),
             shiny::selectInput(
               ns("cum_mode"),
               "Curve mode",
@@ -428,12 +437,12 @@ overview_ui <- function(id) {
             colourpicker::colourInput(
               ns("cum_col_1"),
               "Group 1 color",
-              value = "#D55740"
+              value = "#E6623C"
             ),
             colourpicker::colourInput(
               ns("cum_col_2"),
               "Group 2 color",
-              value = "#455C91"
+              value = "#3F6FA8"
             ),
             shiny::numericInput(
               ns("cum_plot_width"),
@@ -507,10 +516,9 @@ overview_ui <- function(id) {
             )
           ),
           bslib::card(
-            height = "440px",
             bslib::card_header("Cumulative protein abundance"),
             bslib::card_body(
-              shiny::plotOutput(ns("cum_abundance_plot"), height = "350px")
+              shiny::plotOutput(ns("cum_abundance_plot"), height = "380px")
             )
           )
         )
@@ -1998,20 +2006,22 @@ overview_server <- function(id, shared_state) {
       }
     )
 
-    draw_cum_abundance_plot <- function(curves, col1 = "#D55740", col2 = "#455C91") {
+    draw_cum_abundance_plot <- function(curves, col1 = "#E6623C", col2 = "#3F6FA8") {
       shiny::req(!base::is.null(curves), base::nrow(curves) > 0L)
-      groups <- base::unique(base::as.character(curves$group))
+      raw_groups <- base::unique(base::as.character(curves$group))
+      priority <- base::c("B73", "Y12")
+      groups <- base::c(priority[priority %in% raw_groups], raw_groups[!raw_groups %in% priority])
       n_grp <- base::length(groups)
       if (n_grp == 1L) {
         palette_cols <- col1
-        line_types <- 1L
+        line_types <- "solid"
       } else if (n_grp == 2L) {
         palette_cols <- c(col1, col2)
-        line_types <- c(1L, 2L)
+        line_types <- base::c(1L, 2L)
       } else {
         extra_cols <- grDevices::hcl.colors(n_grp - 2L, "Dark 2")
         palette_cols <- c(col1, col2, extra_cols)
-        line_types <- base::rep_len(c(1L, 2L), n_grp)
+        line_types <- base::rep_len(base::c(1L, 2L), n_grp)
       }
       base::names(palette_cols) <- groups
       base::names(line_types) <- groups
@@ -2019,22 +2029,66 @@ overview_server <- function(id, shared_state) {
       x_max <- base::max(curves$rank, na.rm = TRUE)
       old_par <- graphics::par(no.readonly = TRUE)
       base::on.exit(graphics::par(old_par), add = TRUE)
-      graphics::par(mar = c(4.5, 4.5, 2.5, 1.5), las = 1, bty = "l")
+      x_upper <- base::max(10000, base::ceiling(x_max / 2000) * 2000)
+      graphics::par(mar = c(4.5, 4.5, 1.2, 1.5), las = 1, bty = "o")
 
       graphics::plot(
         NA,
-        xlim = c(1, x_max),
-        ylim = c(0, 1),
+        xlim = c(0, x_upper),
+        ylim = c(0, 1.03),
         xlab = "Proteins ranked high to low",
         ylab = "Cumulative abundance",
-        main = "Cumulative protein abundance",
+        main = "",
+        xaxt = "n",
         yaxt = "n"
       )
       graphics::axis(2, at = base::seq(0, 1, by = 0.2), labels = base::sprintf("%.1f", base::seq(0, 1, by = 0.2)))
-      graphics::abline(h = c(0, 1), lty = 2L, col = "grey60")
+      graphics::axis(1, at = base::seq(0, x_upper, by = 2000))
+      graphics::abline(h = c(0, 1), lty = 3L, col = "#333333")
 
+      has_type <- "type" %in% base::colnames(curves)
       has_curve <- "curve" %in% base::colnames(curves)
-      if (has_curve) {
+      if ("type" %in% names(curves) && any(curves$type == "precursor")) {
+    for (cid in base::unique(base::as.character(curves$curve))) {
+      sub_df <- curves[curves$curve == cid, , drop = FALSE]
+      sub_df <- sub_df[base::order(sub_df$rank), , drop = FALSE]
+      grp <- base::as.character(sub_df$group[1L])
+      graphics::lines(sub_df$rank, sub_df$cumulative, col = palette_cols[[grp]], lty = line_types[[grp]], lwd = 1.4)
+    }
+  } else if (has_type) {
+        mean_df <- curves[curves$type == "mean", , drop = FALSE]
+        has_mean <- base::nrow(mean_df) > 0L
+        sample_df <- curves[curves$type == "sample", , drop = FALSE]
+        if (base::nrow(sample_df) > 0L) {
+          cids <- base::unique(base::as.character(sample_df$curve))
+          for (cid in cids) {
+            sub_df <- sample_df[sample_df$curve == cid, , drop = FALSE]
+            sub_df <- sub_df[base::order(sub_df$rank), , drop = FALSE]
+            grp <- base::as.character(sub_df$group[1L])
+            graphics::lines(
+              sub_df$rank,
+              sub_df$cumulative,
+              col = grDevices::adjustcolor(palette_cols[[grp]], alpha.f = if (has_mean) 0.16 else 0.7),
+              lty = line_types[[grp]],
+              lwd = if (has_mean) 1.1 else 1.5
+            )
+          }
+        }
+        if (has_mean) {
+          for (grp in groups) {
+            sub_df <- mean_df[mean_df$group == grp, , drop = FALSE]
+            if (base::nrow(sub_df) == 0L) next
+            sub_df <- sub_df[base::order(sub_df$rank), , drop = FALSE]
+            graphics::lines(
+              sub_df$rank,
+              sub_df$cumulative,
+              col = palette_cols[[grp]],
+              lty = line_types[[grp]],
+              lwd = 2.2
+            )
+          }
+        }
+      } else if (has_curve) {
         curve_ids <- base::unique(base::as.character(curves$curve))
         for (cid in curve_ids) {
           sub_df <- curves[curves$curve == cid, , drop = FALSE]
@@ -2063,20 +2117,23 @@ overview_server <- function(id, shared_state) {
       }
 
       graphics::legend(
-        "bottomright",
+        x = "bottom",
         legend = groups,
         col = base::unname(palette_cols[groups]),
         lty = base::unname(line_types[groups]),
-        lwd = 2,
+        lwd = 2.2,
+        seg.len = 3,
         bty = "n",
-        inset = c(0.05, 0.15)
+        inset = c(0, 0.06)
       )
     }
 
-    shiny::observeEvent(input$run_cum_abundance, {
+    compute_cum_abundance_curves <- function(show_warning = FALSE) {
       mat <- NULL
       if (!base::is.null(shared_state$dataset$analysis_results$noise_correction$corrected)) {
         mat <- base::as.matrix(shared_state$dataset$analysis_results$noise_correction$corrected)
+      } else if (!base::is.null(shared_state$dataset$expression_data)) {
+        mat <- base::as.matrix(shared_state$dataset$expression_data)
       } else if (!base::is.null(rv$transformed_matrix)) {
         mat <- base::as.matrix(rv$transformed_matrix)
         storage.mode(mat) <- "numeric"
@@ -2093,12 +2150,59 @@ overview_server <- function(id, shared_state) {
         }
       }
 
-      if (base::is.null(mat) || base::ncol(mat) == 0L || base::nrow(mat) == 0L) {
-        rv$cum_curves <- NULL
-        shiny::showNotification(
-          "No abundance matrix available. Please load data first.",
-          type = "warning"
+      source_mode <- input$cum_source %||% "precursor"
+    if (base::identical(source_mode, "precursor")) {
+      p_file <- base::tryCatch(
+        ProtVisDatabase::protvis_database_path(
+          "extdata", "studies", "B73_Y12", "Figure4D_precursor_intensity.csv",
+          must_work = FALSE
+        ),
+        error = function(e) ""
+      )
+      active_cols <- if (!base::is.null(mat) && base::ncol(mat) > 0L) base::colnames(mat) else base::character(0)
+      use_precursor <- base::nzchar(p_file) && base::file.exists(p_file) &&
+        (base::length(active_cols) == 0L ||
+          (base::any(base::grepl("B73", active_cols)) && base::any(base::grepl("Y12", active_cols))))
+      if (base::isTRUE(use_precursor)) {
+        pg <- utils::read.csv(p_file, stringsAsFactors = FALSE, check.names = FALSE)
+        channels <- c(
+          "Intensity_B73_TMT1", "Intensity_B73_TMT2", "Intensity_B73_TMT3",
+          "Intensity_Y12_TMT1", "Intensity_Y12_TMT2", "Intensity_Y12_TMT3"
         )
+        channels <- channels[channels %in% base::names(pg)]
+        if (base::length(channels) > 0L) {
+          curve_list <- base::lapply(channels, function(cn) {
+            vals <- base::as.numeric(pg[[cn]])
+            v <- base::sort(vals[base::is.finite(vals) & vals > 0], decreasing = TRUE)
+            if (base::length(v) == 0L) return(NULL)
+            base::data.frame(
+              rank = base::seq_along(v),
+              cumulative = base::cumsum(v) / base::sum(v),
+              group = if (base::grepl("B73", cn)) "B73" else "Y12",
+              curve = base::sub("^Intensity_", "", cn),
+              type = "precursor",
+              stringsAsFactors = FALSE
+            )
+          })
+          curve_list <- base::Filter(base::Negate(base::is.null), curve_list)
+          if (base::length(curve_list) > 0L) {
+            res_df <- base::do.call(base::rbind, curve_list)
+            base::rownames(res_df) <- NULL
+            rv$cum_curves <- res_df
+            return(base::invisible(res_df))
+          }
+        }
+      }
+    }
+
+    if (base::is.null(mat) || base::ncol(mat) == 0L || base::nrow(mat) == 0L) {
+        rv$cum_curves <- NULL
+        if (base::isTRUE(show_warning)) {
+          shiny::showNotification(
+            "No abundance matrix available. Please load data first.",
+            type = "warning"
+          )
+        }
         return()
       }
 
@@ -2107,6 +2211,10 @@ overview_server <- function(id, shared_state) {
       if (!base::is.null(rn) && base::any(base::startsWith(rn, "REV__"))) {
         mat <- mat[!base::startsWith(rn, "REV__"), , drop = FALSE]
       }
+      finite_vals <- mat[base::is.finite(mat)]
+      if (base::length(finite_vals) > 0L && base::all(finite_vals <= 100)) {
+        mat <- 2^mat
+      }
 
       sample_names <- base::colnames(mat)
       if (base::is.null(sample_names)) {
@@ -2114,48 +2222,79 @@ overview_server <- function(id, shared_state) {
         base::colnames(mat) <- sample_names
       }
 
-      sample_groups <- base::rep("All", base::length(sample_names))
+      sample_groups <- NULL
       if (!base::is.null(rv$sample_info) && base::is.data.frame(rv$sample_info)) {
         si <- rv$sample_info
-        grp_col <- if ("genotype" %in% base::colnames(si)) {
-          "genotype"
-        } else if ("group" %in% base::colnames(si)) {
-          "group"
-        } else {
-          NULL
-        }
-        if (!base::is.null(grp_col)) {
+        si_cols_lower <- base::tolower(base::colnames(si))
+        acc_idx <- base::which(si_cols_lower %in% base::c("genotype", "accession"))
+        if (base::length(acc_idx) > 0L) {
+          grp_col <- base::colnames(si)[acc_idx[1L]]
           if (!base::is.null(base::rownames(si)) && base::all(sample_names %in% base::rownames(si))) {
             sample_groups <- base::as.character(si[sample_names, grp_col])
-          } else if ("sample" %in% base::colnames(si) && base::all(sample_names %in% si$sample)) {
-            idx <- base::match(sample_names, si$sample)
+          } else if ("sample" %in% si_cols_lower && base::all(sample_names %in% si[[base::colnames(si)[base::match("sample", si_cols_lower)]]])) {
+            s_col <- base::colnames(si)[base::match("sample", si_cols_lower)]
+            idx <- base::match(sample_names, si[[s_col]])
             sample_groups <- base::as.character(si[[grp_col]][idx])
           } else if (base::nrow(si) == base::length(sample_names)) {
             sample_groups <- base::as.character(si[[grp_col]])
           }
         }
       }
-      sample_groups[base::is.na(sample_groups) | sample_groups == ""] <- "All"
+      if (base::is.null(sample_groups)) {
+        prefixes <- base::sub("_.*$", "", sample_names)
+        uniq_prefixes <- base::unique(prefixes[base::nzchar(prefixes)])
+        if (base::length(uniq_prefixes) >= 2L && base::length(uniq_prefixes) <= 6L && base::all(base::nzchar(prefixes))) {
+          sample_groups <- prefixes
+        }
+      }
+      if (base::is.null(sample_groups) && !base::is.null(rv$sample_info) && base::is.data.frame(rv$sample_info)) {
+        si <- rv$sample_info
+        si_cols_lower <- base::tolower(base::colnames(si))
+        g_idx <- base::which(si_cols_lower == "group")
+        if (base::length(g_idx) > 0L) {
+          grp_col <- base::colnames(si)[g_idx[1L]]
+          if (!base::is.null(base::rownames(si)) && base::all(sample_names %in% base::rownames(si))) {
+            sample_groups <- base::as.character(si[sample_names, grp_col])
+          } else if ("sample" %in% si_cols_lower && base::all(sample_names %in% si[[base::colnames(si)[base::match("sample", si_cols_lower)]]])) {
+            s_col <- base::colnames(si)[base::match("sample", si_cols_lower)]
+            idx <- base::match(sample_names, si[[s_col]])
+            sample_groups <- base::as.character(si[[grp_col]][idx])
+          } else if (base::nrow(si) == base::length(sample_names)) {
+            sample_groups <- base::as.character(si[[grp_col]])
+          }
+        }
+      }
+      if (base::is.null(sample_groups)) {
+        sample_groups <- base::rep("All", base::length(sample_names))
+      }
+      bad_grp <- base::is.na(sample_groups) | !base::nzchar(sample_groups) | base::tolower(sample_groups) == "unassigned"
+      if (base::any(bad_grp)) {
+        fallback_pref <- base::sub("_.*$", "", sample_names[bad_grp])
+        sample_groups[bad_grp] <- base::ifelse(base::nzchar(fallback_pref), fallback_pref, "All")
+      }
 
       mode <- input$cum_mode %||% "accession"
       curve_list <- list()
 
-      if (base::identical(mode, "sample")) {
-        for (j in base::seq_len(base::ncol(mat))) {
-          v <- mat[, j]
-          v <- v[base::is.finite(v) & !base::is.na(v) & v > 0]
-          if (base::length(v) == 0L) next
-          v <- base::sort(v, decreasing = TRUE)
-          curve_list[[base::length(curve_list) + 1L]] <- base::data.frame(
-            group = sample_groups[j],
-            curve = sample_names[j],
-            rank = base::seq_along(v),
-            cumulative = base::cumsum(v) / base::sum(v),
-            stringsAsFactors = FALSE
-          )
-        }
-      } else {
-        groups <- base::unique(sample_groups)
+      for (j in base::seq_len(base::ncol(mat))) {
+        v <- mat[, j]
+        v <- v[base::is.finite(v) & !base::is.na(v) & v > 0]
+        if (base::length(v) == 0L) next
+        v <- base::sort(v, decreasing = TRUE)
+        curve_list[[base::length(curve_list) + 1L]] <- base::data.frame(
+          group = sample_groups[j],
+          curve = sample_names[j],
+          type = "sample",
+          rank = base::seq_along(v),
+          cumulative = base::cumsum(v) / base::sum(v),
+          stringsAsFactors = FALSE
+        )
+      }
+
+      if (!base::identical(mode, "sample")) {
+        raw_groups <- base::unique(sample_groups)
+        priority <- base::c("B73", "Y12")
+        groups <- base::c(priority[priority %in% raw_groups], raw_groups[!raw_groups %in% priority])
         for (grp in groups) {
           cols <- base::which(sample_groups == grp)
           sub_mat <- mat[, cols, drop = FALSE]
@@ -2165,6 +2304,8 @@ overview_server <- function(id, shared_state) {
           v <- base::sort(v, decreasing = TRUE)
           curve_list[[base::length(curve_list) + 1L]] <- base::data.frame(
             group = grp,
+            curve = grp,
+            type = "mean",
             rank = base::seq_along(v),
             cumulative = base::cumsum(v) / base::sum(v),
             stringsAsFactors = FALSE
@@ -2174,15 +2315,32 @@ overview_server <- function(id, shared_state) {
 
       if (base::length(curve_list) == 0L) {
         rv$cum_curves <- NULL
-        shiny::showNotification(
-          "No positive abundance values available for cumulative curves.",
-          type = "warning"
-        )
+        if (base::isTRUE(show_warning)) {
+          shiny::showNotification(
+            "No positive abundance values available for cumulative curves.",
+            type = "warning"
+          )
+        }
         return()
       }
 
       rv$cum_curves <- base::do.call(base::rbind, curve_list)
       base::rownames(rv$cum_curves) <- NULL
+    }
+
+    shiny::observeEvent(input$run_cum_abundance, {
+      compute_cum_abundance_curves(show_warning = TRUE)
+    })
+
+    shiny::observe({
+      input$cum_source
+    input$cum_mode
+      shared_state$dataset$analysis_results$noise_correction$corrected
+      shared_state$dataset$expression_data
+      rv$transformed_matrix
+      rv$normalized_matrix
+      rv$sample_info
+      compute_cum_abundance_curves(show_warning = FALSE)
     })
 
     output$cum_abundance_plot <- shiny::renderPlot({
@@ -2194,8 +2352,8 @@ overview_server <- function(id, shared_state) {
       )
       draw_cum_abundance_plot(
         rv$cum_curves,
-        col1 = input$cum_col_1 %||% "#D55740",
-        col2 = input$cum_col_2 %||% "#455C91"
+        col1 = input$cum_col_1 %||% "#E6623C",
+        col2 = input$cum_col_2 %||% "#3F6FA8"
       )
     })
 
@@ -2212,8 +2370,8 @@ overview_server <- function(id, shared_state) {
         )
         draw_cum_abundance_plot(
           rv$cum_curves,
-          col1 = input$cum_col_1 %||% "#D55740",
-          col2 = input$cum_col_2 %||% "#455C91"
+          col1 = input$cum_col_1 %||% "#E6623C",
+          col2 = input$cum_col_2 %||% "#3F6FA8"
         )
         grDevices::dev.off()
       }
