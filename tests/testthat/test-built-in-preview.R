@@ -1,0 +1,21 @@
+testthat::test_that("New project previews both tables and refreshes on example changes", {
+  testthat::skip_if_not_installed("ProtVisDatabase", "0.1.6")
+  directory <- tempfile()
+  dir.create(directory)
+  state <- shiny::reactiveValues(workdir = directory)
+  shiny::testServer(project_init_server, args = list(shared_state = state), {
+    session$flushReact()
+    session$setInputs(builtin_dataset = "Maxquant_Export.xlsx", load_builtin = 1)
+    testthat::expect_match(output$project_init_status$html, "30 samples")
+    testthat::expect_match(output$preview_sample_info$html, "B73_Root_VE_1")
+    testthat::expect_match(output$preview_expression_matrix$html, "12300 rows")
+    testthat::expect_match(output$preview_expression_matrix$html, "B73_Root_VE_1")
+    testthat::expect_match(output$preview_expression_matrix$html,
+                           as.character(state$expression_matrix[[1]][1]), fixed = TRUE)
+    session$setInputs(builtin_dataset = "MaxQuant_output.xlsx", load_builtin = 2)
+    testthat::expect_match(output$preview_expression_matrix$html, "12689 rows")
+    testthat::expect_match(output$preview_expression_matrix$html, "Potential contaminant")
+    testthat::expect_match(output$preview_sample_info$html, "30 rows")
+  })
+  unlink(directory, recursive = TRUE)
+})

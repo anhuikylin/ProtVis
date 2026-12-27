@@ -205,17 +205,25 @@ project_init_ui <- function(id) {
     shiny::uiOutput(ns("project_init_status")),
     bslib::card(
       bslib::card_header("Preview Sample Info and Expression Matrix"),
-      bslib::card_body(
+      bslib::card_body(fill = FALSE,
         bslib::navset_tab(
           id = ns("preview_tabs"),
           header = NULL,
           bslib::nav_panel("Sample Info",
                            shiny::htmlOutput(ns("file_check_init")),
-                    DT::DTOutput(ns("tbl_sample_info"))
+                    shiny::uiOutput(ns("preview_sample_info")),
+                    shiny::tags$details(
+                      shiny::tags$summary("Browse full table"),
+                      DT::DTOutput(ns("tbl_sample_info"))
+                    )
           ),
           bslib::nav_panel("Expression Matrix",
                            shiny::htmlOutput(ns("matrix_check")),
-                    DT::DTOutput(ns("tbl_expression_matrix"))
+                    shiny::uiOutput(ns("preview_expression_matrix")),
+                    shiny::tags$details(
+                      shiny::tags$summary("Browse full table"),
+                      DT::DTOutput(ns("tbl_expression_matrix"))
+                    )
           ),
           bslib::nav_panel("Raw / LC-MS Files",
                            shiny::htmlOutput(ns("raw_check_summary")),
@@ -422,6 +430,7 @@ project_init_server <- function(id, shared_state) {
         sample_info <- protvis_read_table(
           input$SampleInfo$datapath, filename = input$SampleInfo$name
         )
+        init_status(NULL)
         shared_state$sample_info <- sample_info
         if (any(tolower(trimws(names(sample_info))) %in%
                 c("mzml_file", "mzml", "raw_file", "file", "filename"))) {
@@ -498,6 +507,7 @@ project_init_server <- function(id, shared_state) {
           input$expression_matrix$datapath,
           filename = input$expression_matrix$name
         )
+        init_status(NULL)
         shared_state$expression_matrix <- expression_matrix
         shared_state$expression_matrix_name <- input$expression_matrix$name
         shiny::showNotification("Expression matrix uploaded", type = "message")
@@ -517,6 +527,14 @@ project_init_server <- function(id, shared_state) {
       }
     })
     # Load a bundled, source-specific example into the shared project state.
+    show_example <- function(file, source, action) {
+      shiny::updateSelectInput(session, "data_source", selected = source)
+      bslib::nav_select("preview_tabs", selected = "Sample Info", session = session)
+      msg <- sprintf("%s loaded · %d samples · %d matrix rows. %s",
+                     file, nrow(shared_state$sample_info), nrow(shared_state$expression_matrix), action)
+      init_status(list(state = "success", text = msg))
+      shiny::showNotification(msg, type = "message")
+    }
     shiny::observeEvent(input$load_builtin, {
       tryCatch({
         selected <- as.character(input$builtin_dataset %||% "")
@@ -538,8 +556,7 @@ project_init_server <- function(id, shared_state) {
           shared_state$dep_results <- list()
           shared_state$dataset_history <- list()
           .protvis_ui_sync_state(d,shared_state)
-          shiny::updateSelectInput(session,"data_source",selected="MaxQuant")
-          shiny::showNotification("Example loaded. Continue in Pre-processing → Within-group Processing.")
+          show_example(file_name, "MaxQuant", "Continue in Pre-processing → Within-group Processing.")
           return(invisible(NULL))
         }
         if (identical(source_name, "MaxQuant")) {
@@ -580,10 +597,7 @@ project_init_server <- function(id, shared_state) {
         shared_state$workdir <- protvis_output_directory(
           shared_state$workdir %||% getwd()
         )
-        shiny::showNotification(
-          paste(row$source[[1L]], "built-in example loaded; click Project init to create ProtVis_dataset."),
-          type = "message"
-        )
+        show_example(file_name, source_name, "Click Project init to create ProtVis_dataset.")
       }, error = function(e) {
         error_message <- conditionMessage(e)
         if (grepl("lazy-load database.*is corrupt|internal error.*R_decompress",
@@ -596,6 +610,7 @@ project_init_server <- function(id, shared_state) {
             "is verified. Original error: ", error_message
           )
         }
+        init_status(list(state = "error", text = paste("Built-in example failed:", error_message)))
         shiny::showNotification(paste("Built-in example failed:", error_message),
                                 type = "error", duration = NULL)
       })
@@ -867,6 +882,30 @@ project_init_server <- function(id, shared_state) {
         ))
       })
     })
+    # Keep the first page independent of widget sizing inside nested tabs.
+    preview <- function(data) {
+      if (is.null(data)) return(shiny::helpText("Load a built-in example or upload a file."))
+      data <- as.data.frame(data, check.names = FALSE)
+      first <- utils::head(data, 10L)
+      shiny::tagList(
+        shiny::tags$p(class = "text-success",
+          sprintf("%d rows × %d columns · Showing first %d rows",
+                  nrow(data), ncol(data), nrow(first))),
+        shiny::div(style = "max-width:100%;overflow:auto;white-space:nowrap;",
+          shiny::tags$table(class = "table table-sm table-striped",
+            shiny::tags$thead(shiny::tags$tr(lapply(names(first), shiny::tags$th))),
+            shiny::tags$tbody(lapply(seq_len(nrow(first)), function(i) {
+              shiny::tags$tr(lapply(first, function(col) {
+                value <- as.character(col[i])
+                shiny::tags$td(if (is.na(value)) "" else value)
+              }))
+            }))
+          )
+        )
+      )
+    }
+    output$preview_sample_info <- shiny::renderUI(preview(shared_state$sample_info))
+    output$preview_expression_matrix <- shiny::renderUI(preview(shared_state$expression_matrix))
     # Preview sample info table
     output$tbl_sample_info <- DT::renderDT({
       shiny::req(shared_state$sample_info)
