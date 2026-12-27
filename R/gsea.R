@@ -253,10 +253,10 @@ gsea_ui <- function(id) {
         ns("analysis_mode"),
         "Analysis mode",
         choices = c(
-          "Standard GSEA" = "standard",
-          "Built-in GSEA workflow" = "archived"
+          "Built-in GSEA workflow" = "archived",
+          "Standard GSEA" = "standard"
         ),
-        selected = "standard"
+        selected = "archived"
       ),
 
       shiny::conditionalPanel(
