@@ -1445,13 +1445,13 @@ plot_enrichment_dot <- function(enrich_df, top_n = 10, point_color = "#2c7bb6", 
     data, direction,
     show_legend = TRUE,
     top_n = NULL,
-    colour_low = "#2C7FB8",
-    colour_high = "#F7FBFF") {
+    colour_low = "#084594",
+    colour_high = "#EFF3FF") {
   colour_low <- .protvis_directional_plot_colour(
-    colour_low, "#2C7FB8"
+    colour_low, "#084594"
   )
   colour_high <- .protvis_directional_plot_colour(
-    colour_high, "#F7FBFF"
+    colour_high, "#EFF3FF"
   )
   method <- attr(data, "analysis_method") %||% "standard_ora"
 
@@ -1486,7 +1486,7 @@ plot_enrichment_dot <- function(enrich_df, top_n = 10, point_color = "#2c7bb6", 
       "enrichplot",
       "enrichment dot plot"
     )
-    plot <- enrichplot::dotplot(
+    plot <- suppressMessages(enrichplot::dotplot(
       object,
       showCategory = max(1L, as.integer(top_n)),
       size = "count",
@@ -1496,8 +1496,8 @@ plot_enrichment_dot <- function(enrich_df, top_n = 10, point_color = "#2c7bb6", 
       ggplot2::scale_colour_gradient(
         low = colour_low,
         high = colour_high,
-        name = "pvalue"
-      ) +
+        name = "pvalue", guide = ggplot2::guide_colorbar(reverse = TRUE)
+      ) + ggplot2::scale_fill_gradient(low = colour_low, high = colour_high, name = "pvalue", guide = ggplot2::guide_colorbar(reverse = TRUE))) +
       ggplot2::labs(
         title = .protvis_directional_archived_title(
           data,
@@ -1668,8 +1668,8 @@ plot_enrichment_dot <- function(enrich_df, top_n = 10, point_color = "#2c7bb6", 
 
 .protvis_plot_directional_kegg <- function(
     data, ncol = 2L, top_n = NULL,
-    colour_low = "#2C7FB8",
-    colour_high = "#F7FBFF") {
+    colour_low = "#084594",
+    colour_high = "#EFF3FF") {
   method <- attr(data, "analysis_method") %||% "standard_ora"
 
   if (method %in% c("figure3_archive", "archived_comparecluster")) {
@@ -2545,14 +2545,14 @@ enrichment_analysis_ui <- function(id) {
                         colourpicker::colourInput(
                           ns("directional_colour_low"),
                           "Low value",
-                          value = "#2C7FB8",
+                          value = "#084594",
                           showColour = "background",
                           allowTransparent = FALSE
                         ),
                         colourpicker::colourInput(
                           ns("directional_colour_high"),
                           "High value",
-                          value = "#F7FBFF",
+                          value = "#EFF3FF",
                           showColour = "background",
                           allowTransparent = FALSE
                         )
@@ -3167,12 +3167,12 @@ enrichment_analysis_server <- function(id, shared_state) {
       colourpicker::updateColourInput(
         session,
         "directional_colour_low",
-        value = "#2C7FB8"
+        value = "#084594"
       )
       colourpicker::updateColourInput(
         session,
         "directional_colour_high",
-        value = "#F7FBFF"
+        value = "#EFF3FF"
       )
     }, ignoreInit = TRUE)
 
@@ -3759,9 +3759,9 @@ enrichment_analysis_server <- function(id, shared_state) {
         direction,
         top_n = input$directional_top_n %||% 10L,
         colour_low =
-          input$directional_colour_low %||% "#2C7FB8",
+          input$directional_colour_low %||% "#084594",
         colour_high =
-          input$directional_colour_high %||% "#F7FBFF"
+          input$directional_colour_high %||% "#EFF3FF"
       )
     }
 
@@ -3796,9 +3796,9 @@ enrichment_analysis_server <- function(id, shared_state) {
           data,
           top_n = input$directional_top_n %||% 10L,
           colour_low =
-            input$directional_colour_low %||% "#2C7FB8",
+            input$directional_colour_low %||% "#084594",
           colour_high =
-            input$directional_colour_high %||% "#F7FBFF"
+            input$directional_colour_high %||% "#EFF3FF"
         )
       )
     }, res = 96)
@@ -3823,9 +3823,9 @@ enrichment_analysis_server <- function(id, shared_state) {
           rv$directional_kegg,
           top_n = input$directional_top_n %||% 10L,
           colour_low =
-            input$directional_colour_low %||% "#2C7FB8",
+            input$directional_colour_low %||% "#084594",
           colour_high =
-            input$directional_colour_high %||% "#F7FBFF"
+            input$directional_colour_high %||% "#EFF3FF"
         ))
         grDevices::dev.off()
       }
@@ -3840,9 +3840,9 @@ enrichment_analysis_server <- function(id, shared_state) {
           rv$directional_kegg,
           top_n = input$directional_top_n %||% 10L,
           colour_low =
-            input$directional_colour_low %||% "#2C7FB8",
+            input$directional_colour_low %||% "#084594",
           colour_high =
-            input$directional_colour_high %||% "#F7FBFF"
+            input$directional_colour_high %||% "#EFF3FF"
         ))
         grDevices::dev.off()
       }
