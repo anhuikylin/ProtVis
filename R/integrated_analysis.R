@@ -346,10 +346,10 @@
                           number("max_nodes","Maximum nodes",100,2,1000,1)))
   if (stage %in% protvis_stage_order()[1:4])
     controls <- shiny::conditionalPanel("output.example !== 'yes'",ns=ns,controls)
-  shiny::div(style="margin:12px;",
-    shiny::uiOutput(ns("settings")),controls,
-    shiny::actionButton(ns("compute"),paste("Run",.pv_stage_title(stage)),class="btn-primary"),
-    shiny::textOutput(ns("message")),shiny::uiOutput(ns("panel")))
+  shiny::div(class = "pv-stage-card",
+    shiny::uiOutput(ns("settings")), shiny::div(class = "pv-controls-grid", controls),
+    shiny::div(class = "pv-action-bar", shiny::actionButton(ns("compute"), paste("Run", .pv_stage_title(stage)), class = "btn-primary pv-run-button"),
+    shiny::textOutput(ns("message"))), shiny::uiOutput(ns("panel")))
 }
 
 .pv_results_ui <- function(stage,ui=NULL) {
@@ -579,14 +579,14 @@
           shiny::selectInput(ns("gsea_stage"), "GSEA stage", choices = st_choices, selected = "Both")
         )
       }
-      shiny::tags$details(open=NA,style="margin:12px;padding:12px;border:1px solid #b3cedc;",
+      shiny::tags$details(open=NA,class = "pv-results-box",
         shiny::tags$summary("Results · ",.pv_stage_title(stage)),
         if(length(note)) shiny::p(paste(note,collapse=" · ")),
         if(length(a)) shiny::tagList(
-          shiny::selectInput(ns("table"),"Result",names(a)),
+          shiny::div(class = "pv-results-toolbar", shiny::selectInput(ns("table"),"Result",names(a)),
           ora_controls,
           gsea_controls,
-          shiny::downloadButton(ns("csv"),"Download CSV"),
+          shiny::downloadButton(ns("csv"),"Download CSV")),
           shiny::uiOutput(ns("chart")),shiny::div(style="overflow-x:auto",shiny::tableOutput(ns("preview")))))
     })
     output$preview <- shiny::renderTable(utils::head(selected(),10),rownames=TRUE,digits=6)

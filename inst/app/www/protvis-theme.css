@@ -1,0 +1,378 @@
+/* ProtVis Modern Scientific-Tech UI Design System */
+:root {
+  --pv-bg: #f1f5f9;
+  --pv-surface: #ffffff;
+  --pv-surface-soft: #f8fafc;
+  --pv-border: #e2e8f0;
+  --pv-border-strong: #cbd5e1;
+  --pv-primary: #0f62fe;
+  --pv-primary-end: #0284c7;
+  --pv-primary-hover: #0b53d8;
+  --pv-primary-soft: rgba(15, 98, 254, 0.09);
+  --pv-cyan: #0ea5e9;
+  --pv-text: #0f172a;
+  --pv-muted: #475569;
+  --pv-radius-sm: 8px;
+  --pv-radius-md: 10px;
+  --pv-radius-lg: 14px;
+  --pv-shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.04);
+  --pv-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.06);
+  --pv-font: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+body {
+  font-family: var(--pv-font) !important;
+  color: var(--pv-text);
+  background:
+    radial-gradient(circle at 12% 0%, rgba(14, 165, 233, 0.07), transparent 42%),
+    radial-gradient(circle at 88% 8%, rgba(15, 98, 254, 0.06), transparent 40%),
+    var(--pv-bg) !important;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Top Navbar */
+.navbar {
+  background: rgba(255, 255, 255, 0.92) !important;
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--pv-border) !important;
+  box-shadow: 0 2px 14px rgba(15, 23, 42, 0.05) !important;
+  padding-top: 0.45rem !important;
+  padding-bottom: 0.45rem !important;
+}
+
+.navbar-brand {
+  font-weight: 700 !important;
+  letter-spacing: -0.02em;
+  color: var(--pv-text) !important;
+}
+
+.navbar-nav .nav-link {
+  color: var(--pv-muted) !important;
+  font-weight: 500;
+  font-size: 0.9rem;
+  border-radius: var(--pv-radius-sm);
+  padding: 0.42rem 0.78rem !important;
+  margin: 0 0.1rem;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.navbar-nav .nav-link:hover,
+.navbar-nav .nav-link:focus {
+  color: var(--pv-primary) !important;
+  background-color: var(--pv-primary-soft);
+}
+
+.navbar-nav .nav-link.active,
+.navbar-nav .show > .nav-link {
+  color: var(--pv-primary) !important;
+  background-color: var(--pv-primary-soft);
+  font-weight: 600;
+}
+
+.dropdown-menu {
+  border: 1px solid var(--pv-border) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12) !important;
+  padding: 0.35rem !important;
+}
+
+.dropdown-item {
+  border-radius: 8px;
+  font-size: 0.88rem;
+  padding: 0.45rem 0.85rem;
+  color: var(--pv-text);
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.dropdown-item:hover,
+.dropdown-item:focus,
+.dropdown-item.active {
+  background-color: var(--pv-primary-soft) !important;
+  color: var(--pv-primary) !important;
+}
+
+/* Unified Tech Buttons (override Lumen uppercase & 3D bevels) */
+.btn,
+button.btn,
+a.btn {
+  text-transform: none !important;
+  font-family: var(--pv-font) !important;
+  font-weight: 600 !important;
+  font-size: 0.86rem !important;
+  letter-spacing: 0.01em !important;
+  border-radius: var(--pv-radius-md) !important;
+  border-width: 1px !important;
+  padding: 0.48rem 1.05rem !important;
+  line-height: 1.35 !important;
+  transition: all 0.16s ease !important;
+  box-shadow: var(--pv-shadow-sm) !important;
+}
+
+.btn-sm {
+  padding: 0.34rem 0.78rem !important;
+  font-size: 0.82rem !important;
+  border-radius: var(--pv-radius-sm) !important;
+}
+
+/* Primary Action Buttons: Unified Tech Blue-Cyan Gradient */
+.btn-primary,
+.btn-success,
+.btn-info,
+.pv-run-button {
+  background: linear-gradient(135deg, var(--pv-primary) 0%, var(--pv-primary-end) 100%) !important;
+  border: 1px solid transparent !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 12px rgba(15, 98, 254, 0.24) !important;
+}
+
+.btn-primary:hover,
+.btn-success:hover,
+.btn-info:hover,
+.pv-run-button:hover {
+  background: linear-gradient(135deg, var(--pv-primary-hover) 0%, #0369a1 100%) !important;
+  color: #ffffff !important;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(2, 132, 199, 0.32) !important;
+}
+
+.btn-primary:active,
+.btn-success:active,
+.btn-info:active,
+.pv-run-button:active {
+  transform: translateY(0);
+}
+
+/* Secondary, Download, Browse & Outline Buttons: Unified Frosted Slate-Blue */
+.btn-default,
+.btn-secondary,
+.btn-outline-primary,
+.btn-outline-secondary,
+.shiny-download-link,
+.btn-file {
+  background: var(--pv-surface-soft) !important;
+  border: 1px solid var(--pv-border-strong) !important;
+  color: #0f4c81 !important;
+  font-weight: 500 !important;
+}
+
+.btn-default:hover,
+.btn-secondary:hover,
+.btn-outline-primary:hover,
+.btn-outline-secondary:hover,
+.shiny-download-link:hover,
+.btn-file:hover {
+  background: #eff6ff !important;
+  border-color: var(--pv-cyan) !important;
+  color: var(--pv-primary) !important;
+  box-shadow: 0 3px 10px rgba(14, 165, 233, 0.14) !important;
+}
+
+/* Refined Destructive / Clear Buttons */
+.btn-danger,
+.btn-outline-danger {
+  background: #fff1f2 !important;
+  border: 1px solid #fecdd3 !important;
+  color: #be123c !important;
+  font-weight: 500 !important;
+}
+
+.btn-danger:hover,
+.btn-outline-danger:hover {
+  background: #ffe4e6 !important;
+  border-color: #fda4af !important;
+  color: #9f1239 !important;
+}
+
+/* Unified Form Controls */
+.control-label,
+.shiny-input-container > label {
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: var(--pv-muted);
+  margin-bottom: 0.32rem;
+}
+
+.form-control,
+.form-select,
+.selectize-input {
+  border: 1px solid var(--pv-border-strong) !important;
+  border-radius: var(--pv-radius-md) !important;
+  background-color: var(--pv-surface) !important;
+  color: var(--pv-text) !important;
+  font-size: 0.87rem !important;
+  min-height: 38px !important;
+  box-shadow: none !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.selectize-input {
+  padding: 7px 12px !important;
+}
+
+.form-control:focus,
+.form-select:focus,
+.selectize-input.focus {
+  border-color: var(--pv-cyan) !important;
+  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.16) !important;
+}
+
+.selectize-dropdown {
+  border: 1px solid var(--pv-border) !important;
+  border-radius: var(--pv-radius-md) !important;
+  box-shadow: var(--pv-shadow-md) !important;
+  overflow: hidden;
+}
+
+.selectize-dropdown .option.active {
+  background-color: var(--pv-primary-soft) !important;
+  color: var(--pv-primary) !important;
+}
+
+.shiny-input-container .input-group .btn-file {
+  border-top-right-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
+
+.shiny-input-container .input-group .form-control {
+  border-top-left-radius: 0 !important;
+  border-bottom-left-radius: 0 !important;
+}
+
+.form-check-input,
+input[type="checkbox"] {
+  accent-color: var(--pv-primary);
+  border-color: var(--pv-border-strong);
+  border-radius: 4px;
+}
+
+.form-check-input:checked {
+  background-color: var(--pv-primary) !important;
+  border-color: var(--pv-primary) !important;
+}
+
+/* Unified Cards, Sidebars & Accordions */
+.card,
+.bslib-card {
+  background: var(--pv-surface) !important;
+  border: 1px solid var(--pv-border) !important;
+  border-radius: var(--pv-radius-lg) !important;
+  box-shadow: var(--pv-shadow-md) !important;
+  overflow: hidden;
+}
+
+.card-header {
+  background: var(--pv-surface-soft) !important;
+  border-bottom: 1px solid var(--pv-border) !important;
+  color: var(--pv-text) !important;
+  font-weight: 600 !important;
+  font-size: 0.92rem !important;
+  padding: 0.72rem 1.05rem !important;
+}
+
+.bslib-sidebar-layout > .sidebar {
+  background: var(--pv-surface) !important;
+  border-right: 1px solid var(--pv-border) !important;
+  padding: 1rem !important;
+}
+
+.bslib-sidebar-layout > .main {
+  background: transparent !important;
+  padding: 1rem 1.25rem !important;
+}
+
+.accordion-item {
+  border: 1px solid var(--pv-border) !important;
+  border-radius: var(--pv-radius-md) !important;
+  margin-bottom: 0.5rem;
+  overflow: hidden;
+}
+
+.accordion-button {
+  font-size: 0.86rem !important;
+  font-weight: 600 !important;
+  color: var(--pv-text) !important;
+  background: var(--pv-surface-soft) !important;
+  padding: 0.65rem 0.9rem !important;
+  box-shadow: none !important;
+}
+
+.accordion-button:not(.collapsed) {
+  background: #f0f9ff !important;
+  color: #0369a1 !important;
+}
+
+/* Integrated Workflow Stage Layout */
+.pv-stage-card {
+  background: var(--pv-surface);
+  border: 1px solid var(--pv-border);
+  border-radius: var(--pv-radius-lg);
+  box-shadow: var(--pv-shadow-md);
+  padding: 1.15rem 1.35rem;
+  margin: 0.85rem 1rem 1rem 1rem;
+}
+
+.pv-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 0.85rem 1.15rem;
+  align-items: end;
+  margin: 0.65rem 0 0.85rem 0;
+}
+
+.pv-controls-grid .shiny-input-container {
+  margin-bottom: 0 !important;
+  width: 100% !important;
+}
+
+.pv-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  padding-top: 0.35rem;
+}
+
+.pv-results-box {
+  margin-top: 1rem;
+  padding: 1rem 1.15rem;
+  background: var(--pv-surface-soft);
+  border: 1px solid var(--pv-border);
+  border-radius: var(--pv-radius-lg);
+}
+
+.pv-results-box > summary {
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--pv-text);
+  cursor: pointer;
+  margin-bottom: 0.65rem;
+}
+
+.pv-results-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+  margin-bottom: 0.85rem;
+}
+
+.pv-results-toolbar .shiny-input-container {
+  margin-bottom: 0 !important;
+  min-width: 200px;
+}
+
+/* Tables */
+table.dataTable thead th,
+.table thead th {
+  background: #f1f5f9 !important;
+  color: var(--pv-text) !important;
+  font-weight: 600 !important;
+  font-size: 0.82rem !important;
+  border-bottom: 1px solid var(--pv-border-strong) !important;
+}
+
+.table td,
+table.dataTable tbody td {
+  font-size: 0.84rem;
+  border-color: var(--pv-border) !important;
+}
