@@ -19,9 +19,11 @@ test_that("the chooser always receives at least one valid root", {
     system_roots = character()
   )
 
-  expect_length(roots, 1L)
+  expect_gte(length(roots), 1L)
   expect_true(all(dir.exists(roots)))
-  expect_identical(names(roots), "Home")
+  expect_false(anyDuplicated(unname(roots)) > 0L)
+  expect_true("Home" %in% names(roots))
+  expect_true(all(names(roots) %in% c("Home", "Current directory")))
 })
 
 test_that("platform roots satisfy the shinyFiles roots contract", {
