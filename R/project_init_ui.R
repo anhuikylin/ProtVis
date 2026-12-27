@@ -192,7 +192,6 @@ project_init_ui <- function(id) {
                         class = "pv-run-button"),
     shiny::uiOutput(ns("project_init_status")),
     bslib::card(
-      bslib::card_header("Preview Sample Info and Expression Matrix"),
       bslib::card_body(fill = FALSE,
         bslib::navset_tab(
           id = ns("preview_tabs"),

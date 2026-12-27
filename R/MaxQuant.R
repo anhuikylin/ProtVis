@@ -312,7 +312,6 @@ MaxQuant_server <- function(id, shared_state) {
     # Load the Project init dataset. The standard expression matrix is kept
     # separate from the original MaxQuant table stored for flag filtering.
     shiny::observeEvent(input$load_data, {
-      shiny::req(shared_state$workdir)
       if (inherits(shared_state$dataset, "ProtVis_dataset")) {
         if (isFALSE(load_dataset(shared_state$dataset))) return(invisible(NULL))
         shiny::showNotification(
@@ -321,6 +320,11 @@ MaxQuant_server <- function(id, shared_state) {
         return(invisible(NULL))
       }
 
+      if (!length(shared_state$workdir) || !nzchar(shared_state$workdir)) {
+        rv$load_success <- FALSE
+        shiny::showNotification("No active dataset. Complete Project init first.", type = "warning")
+        return(invisible(NULL))
+      }
       rda_path <- base::file.path(shared_state$workdir,
                                  "Step1_project_init.rda")
       if (base::file.exists(rda_path)) {

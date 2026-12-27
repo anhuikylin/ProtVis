@@ -608,7 +608,14 @@ overview_server <- function(id, shared_state) {
       tryCatch({
         step4 <- NULL
         step5 <- NULL; step6 <- NULL
-        if (!base::is.null(shared_state$workdir)) {
+        active <- shared_state$dataset
+        if (inherits(active, "ProtVis_dataset") && length(active$checkpoint_info$lineage)) {
+          step4 <- .pv_stage_object(active, "transformation")
+          step5 <- .pv_stage_object(active, "imputation")
+          step6 <- .pv_stage_object(active, "normalization")
+          # The normalization module also supports in-memory results without a snapshot.
+          if (is.null(step6) && !is.null(active$analysis_results$normalization)) step6 <- active
+        } else if (!base::is.null(shared_state$workdir)) {
           step4_path <- base::file.path(
             shared_state$workdir, "Step4_data_transformed.rda"
           )
@@ -632,7 +639,7 @@ overview_server <- function(id, shared_state) {
           rv$sample_info <- step6$sample_info
           rv$transformed_matrix <- transformed_mat
           rv$normalized_matrix <- normalized_mat
-          shared_state$dataset <- step6
+          if (is.null(active)) shared_state$dataset <- step6
           notice <- paste0(
             "✅ Transformed (Step4) and normalized (Step6) ",
             "ProtVis_dataset stages loaded."
@@ -2324,8 +2331,18 @@ overview_server <- function(id, shared_state) {
         return()
       }
 
-      rv$cum_curves <- base::do.call(base::rbind, curve_list)
-      base::rownames(rv$cum_curves) <- NULL }, error = function(e) { rv$cum_curves <- NULL; if (base::isTRUE(show_warning)) shiny::showNotification(base::paste("Cumulative abundance error:", base::conditionMessage(e)), type = "warning"); NULL })
+      # Publish once. Assigning row names on rv$cum_curves reads the reactive
+      # output inside its own observer and can keep the whole session busy.
+      curves <- base::do.call(base::rbind, curve_list)
+      base::rownames(curves) <- NULL
+      rv$cum_curves <- curves
+      }, error = function(e) {
+        rv$cum_curves <- NULL
+        if (base::isTRUE(show_warning)) shiny::showNotification(
+          base::paste("Cumulative abundance error:", base::conditionMessage(e)), type = "warning"
+        )
+        NULL
+      })
     }
 
     shiny::observeEvent(input$run_cum_abundance, {

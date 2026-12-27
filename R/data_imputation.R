@@ -286,7 +286,11 @@ data_imputation_server <- function(id, shared_state) {
         )
         return(invisible(NULL))
       }
-      shiny::req(shared_state$workdir)
+      if (!length(shared_state$workdir) || !nzchar(shared_state$workdir)) {
+        rv$load_success <- FALSE
+        shiny::showNotification("No active dataset. Complete Data Transformation first.", type = "warning")
+        return(invisible(NULL))
+      }
 
       rda_path <- base::file.path(
         shared_state$workdir,

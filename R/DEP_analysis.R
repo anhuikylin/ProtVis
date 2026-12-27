@@ -1119,11 +1119,13 @@ DEP_analysis_server <- function(id, shared_state) {
       volcano_baseline = list()
     )
 
-    reset_dep <- function() {
+    reset_dep <- function(clear_shared = TRUE) {
       rv$dep_results <- list()
       rv$presence_absence <- list()
-      shared_state$dep_results <- list()
-      shared_state$presence_absence <- list()
+      if (clear_shared) {
+        shared_state$dep_results <- list()
+        shared_state$presence_absence <- list()
+      }
       rv$dep_analysis_matrix <- NULL
       rv$dep_summary <- data.frame()
       rv$evidence_summary <- data.frame()
@@ -1253,7 +1255,11 @@ DEP_analysis_server <- function(id, shared_state) {
         step6 <- NULL
         step4 <- NULL
         workdir <- as.character(shared_state$workdir %||% "")
-        if (nzchar(workdir)) {
+        if (inherits(shared_state$dataset, "ProtVis_dataset") &&
+            length(shared_state$dataset$checkpoint_info$lineage)) {
+          step4 <- .pv_stage_object(shared_state$dataset, "transformation")
+          step6 <- .pv_stage_object(shared_state$dataset, "normalization")
+        } else if (nzchar(workdir)) {
           p6 <- file.path(workdir, "Step6_data_normalization.rda")
           p4 <- file.path(workdir, "Step4_data_transformed.rda")
           if (file.exists(p6)) {
@@ -1268,11 +1274,6 @@ DEP_analysis_server <- function(id, shared_state) {
           }
         }
 
-        if (inherits(shared_state$dataset, "ProtVis_dataset") &&
-            length(shared_state$dataset$checkpoint_info$lineage)) {
-          step4 <- .pv_stage_object(shared_state$dataset, "transformation")
-          step6 <- .pv_stage_object(shared_state$dataset, "normalization")
-        }
         if (is.null(step6) && inherits(shared_state$dataset, "ProtVis_dataset")) {
           step6 <- shared_state$dataset
         }
@@ -1291,9 +1292,9 @@ DEP_analysis_server <- function(id, shared_state) {
         }
         rv$compare_data <- demo_compare_data()
         rv$load_success <- TRUE
-        reset_dep()
+        reset_dep(clear_shared = FALSE)
 
-        shared_state$dataset <- step6
+        if (is.null(shared_state$dataset)) shared_state$dataset <- step6
         shinyWidgets::updateProgressBar(
           session = session, id = "load_progress", value = 100, total = 100
         )
