@@ -33,7 +33,11 @@ getVolumes_win <- function(exclude = NULL) {
     },
     Windows = {
       candidates <- paste0(LETTERS, ":/")
-      accessible <- vapply(candidates, base::dir.exists, logical(1L))
+      accessible <- vapply(
+        candidates,
+        function(x) tryCatch(isTRUE(base::dir.exists(x)), error = function(e) FALSE),
+        logical(1L)
+      )
       drives <- candidates[accessible]
       stats::setNames(drives, paste0(sub("/$", "", drives), " drive"))
     },
@@ -61,7 +65,11 @@ getVolumes_win <- function(exclude = NULL) {
   keep <- !is.na(roots) & nzchar(roots)
   roots <- path.expand(roots[keep])
   root_names <- root_names[keep]
-  accessible <- vapply(roots, base::dir.exists, logical(1L))
+  accessible <- vapply(
+    roots,
+    function(x) tryCatch(isTRUE(base::dir.exists(x)), error = function(e) FALSE),
+    logical(1L)
+  )
   roots <- roots[accessible]
   root_names <- root_names[accessible]
   if (!length(roots)) {
@@ -70,12 +78,22 @@ getVolumes_win <- function(exclude = NULL) {
 
   roots <- vapply(
     roots,
-    base::normalizePath,
+    function(x) {
+      tryCatch(
+        base::normalizePath(x, winslash = "/", mustWork = TRUE),
+        error = function(e) NA_character_
+      )
+    },
     character(1L),
-    winslash = "/",
-    mustWork = TRUE,
     USE.NAMES = FALSE
   )
+  valid <- !is.na(roots) & nzchar(roots)
+  roots <- roots[valid]
+  root_names <- root_names[valid]
+  if (!length(roots)) {
+    return(stats::setNames(character(), character()))
+  }
+
   dedupe_key <- if (identical(.Platform$OS.type, "windows")) {
     tolower(roots)
   } else {
@@ -92,14 +110,40 @@ getVolumes_win <- function(exclude = NULL) {
 }
 
 .protvis_directory_roots <- function(
-    home = fs::path_home(),
-    r_home = R.home(),
-    system_roots = getVolumes_win()) {
-  roots <- .protvis_sanitize_directory_roots(
-    c(Home = as.character(home), "R installation" = r_home, system_roots)
-  )
+    home = tryCatch(fs::path_home(), error = function(e) character()),
+    r_home = tryCatch(R.home(), error = function(e) character()),
+    system_roots = tryCatch(getVolumes_win(), error = function(e) character())) {
+  home <- tryCatch(as.character(home), error = function(e) character())
+  r_home <- tryCatch(as.character(r_home), error = function(e) character())
+  system_roots <- tryCatch(system_roots, error = function(e) character())
+  current_dir <- tryCatch(as.character(getwd()), error = function(e) character())
+
+  home_has_value <- length(home) > 0L && !is.na(home[[1L]]) && nzchar(home[[1L]])
+  home_is_ascii <- home_has_value && !grepl("[^ -~]", home[[1L]])
+
+  candidates <- if (home_has_value && home_is_ascii) {
+    c(
+      Home = home,
+      "Current directory" = current_dir,
+      "R installation" = r_home,
+      system_roots
+    )
+  } else {
+    c(
+      "Current directory" = current_dir,
+      Home = home,
+      "R installation" = r_home,
+      system_roots
+    )
+  }
+
+  roots <- .protvis_sanitize_directory_roots(candidates)
   if (!length(roots)) {
-    roots <- .protvis_sanitize_directory_roots(c("Current directory" = getwd()))
+    fallback <- tryCatch(
+      base::normalizePath(getwd(), winslash = "/", mustWork = FALSE),
+      error = function(e) "."
+    )
+    roots <- stats::setNames(fallback, "Current directory")
   }
   roots
 }

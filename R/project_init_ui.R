@@ -122,6 +122,16 @@ project_init_ui <- function(id) {
         icon = bs_icon("folder")
       ),
       shiny::textOutput(ns("raw_wd_path")),
+      shiny::textInput(
+        ns("manual_workdir"),
+        "Working directory path (optional)",
+        placeholder = "e.g. E:/count"
+      ),
+      shiny::actionButton(
+        ns("apply_manual_workdir"),
+        "Set path",
+        class = "btn btn-outline-secondary btn-sm w-100 mb-2"
+      ),
       shiny::hr(),
       shiny::fileInput(
         inputId = ns("SampleInfo"),
@@ -272,21 +282,21 @@ project_init_server <- function(id, shared_state) {
     # Pass shinyFiles only accessible, uniquely named roots. In particular,
     # avoid localized WMIC/PowerShell output on Windows, which can leave the
     # chooser modal open with empty directory and content panes.
-    volumes <- .protvis_directory_roots()
-    shinyFiles::shinyDirChoose(
+    volumes <- tryCatch(.protvis_directory_roots(), error = function(e) c("Current directory" = normalizePath(getwd(), winslash = "/", mustWork = FALSE)))
+    tryCatch(shinyFiles::shinyDirChoose(
       input,
       "prj_wd",
       roots = volumes,
       session = session,
       defaultRoot = names(volumes)[[1L]]
-    )
-    shinyFiles::shinyDirChoose(
+    ), error = function(e) NULL)
+    tryCatch(shinyFiles::shinyDirChoose(
       input,
       "raw_directory",
       roots = volumes,
       session = session,
       defaultRoot = names(volumes)[[1L]]
-    )
+    ), error = function(e) NULL)
     # Listen to directory selection and update shared_state$workdir
     shiny::observeEvent(input$prj_wd, {
       # shinyDirButton first emits its button-click value (for example 1L).
@@ -299,6 +309,7 @@ project_init_server <- function(id, shared_state) {
         if (base::is.null(selected_dir)) return(invisible(NULL))
 
         shared_state$workdir <- selected_dir
+        shiny::updateTextInput(session, "manual_workdir", value = shared_state$workdir)
         session$sendCustomMessage("protvis_close_shinyfiles", list())
         shiny::showNotification(
           paste("Working directory set to:", shared_state$workdir),
@@ -307,6 +318,31 @@ project_init_server <- function(id, shared_state) {
       }, error = function(e) {
         shiny::showNotification(
           paste("Unable to select working directory:", conditionMessage(e)),
+          type = "error",
+          duration = NULL
+        )
+      })
+    }, ignoreInit = TRUE)
+    shiny::observeEvent(input$apply_manual_workdir, {
+      manual_path <- trimws(input$manual_workdir %||% "")
+      if (!nzchar(manual_path)) {
+        shiny::showNotification(
+          "Please enter a working directory path first.",
+          type = "warning"
+        )
+        return(invisible(NULL))
+      }
+      tryCatch({
+        resolved_dir <- protvis_output_directory(manual_path)
+        shared_state$workdir <- resolved_dir
+        shiny::updateTextInput(session, "manual_workdir", value = resolved_dir)
+        shiny::showNotification(
+          paste("Working directory set to:", shared_state$workdir),
+          type = "message"
+        )
+      }, error = function(e) {
+        shiny::showNotification(
+          paste("Unable to set working directory:", conditionMessage(e)),
           type = "error",
           duration = NULL
         )
