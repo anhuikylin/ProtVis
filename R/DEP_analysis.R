@@ -1154,7 +1154,7 @@ DEP_analysis_server <- function(id, shared_state) {
         !is.na(groups) & nzchar(groups) & groups != "Unassigned"
       ]
 
-      paper <- .protvis_dep_paper_pairs(groups)
+      paper <- .protvis_dep_paper_pairs(groups, info)
       if (!is.null(paper)) return(paper)
 
       b73 <- groups[grepl("^B73_", groups)]
@@ -1183,7 +1183,7 @@ DEP_analysis_server <- function(id, shared_state) {
 
     output$demo_compare_table <- DT::renderDT({
       DT::datatable(
-        .protvis_dep_paper_pairs(rv$sample_info$group) %||% .protvis_dep_paper_pairs(),
+        .protvis_dep_paper_pairs(rv$sample_info$group, rv$sample_info) %||% .protvis_dep_paper_pairs(),
         rownames = FALSE,
         options = list(
           dom = "t", paging = FALSE, searching = FALSE,
@@ -1343,9 +1343,11 @@ DEP_analysis_server <- function(id, shared_state) {
     })
 
     shiny::observeEvent(input$use_demo_data, {
-      pairs <- if (length(rv$sample_info$group)) .protvis_dep_paper_pairs(rv$sample_info$group)
+      pairs <- if (length(rv$sample_info$group))
+        .protvis_dep_paper_pairs(rv$sample_info$group, rv$sample_info)
       if (is.null(pairs)) {
-        shiny::showNotification("Load the five paired B73 and Y12 stages first.", type = "warning")
+        shiny::showNotification(paste("Five matched study groups were not found.",
+          "Load the B73/Y12 study data or check Sample Info group labels."), type = "warning")
         return(invisible(NULL))
       }
       rv$compare_data <- pairs
@@ -2301,18 +2303,49 @@ DEP_analysis_server <- function(id, shared_state) {
 }
 
 # Preserve the original group labels for exact sample lookup in DEP.
-.protvis_dep_paper_pairs <- function(groups = character()) {
-  stages <- unique(.pv_pub_design()$stage)
+.protvis_dep_paper_key <- function(groups) {
+  key <- trimws(as.character(groups))
+  # Match equivalent punctuation without changing original metadata labels.
+  key <- gsub("[.\u2013\u2014[:space:]_-]+", "_", key)
+  key <- sub("_Leaf_", "_Shoot_", key, fixed = TRUE)
+  key <- sub("_Shoot_VE_V1_V2$", "_Shoot_VE_V2", key)
+  key <- sub("_Shoot_V4_V6_V8$", "_Shoot_V4_V8", key)
+  key
+}
+
+.protvis_dep_paper_pairs <- function(groups = character(), sample_info = NULL) {
+  design <- .pv_pub_design()
+  stages <- unique(design$stage)
   pairs <- data.frame(Group1 = paste0("B73_", stages),
                       Group2 = paste0("Y12_", stages), stringsAsFactors = FALSE)
   if (!length(groups)) return(pairs)
   groups <- unique(as.character(groups))
-  key <- gsub("[.\u2013\u2014]", "-", trimws(groups))
-  key <- sub("_Leaf_", "_Shoot_", key, fixed = TRUE)
-  key <- sub("_Shoot_VE-V1-V2$", "_Shoot_VE-V2", key)
-  key <- sub("_Shoot_V4-V6-V8$", "_Shoot_V4-V8", key)
+  key <- .protvis_dep_paper_key(groups)
+
+  # Old reporter imports used Root_V2, Leaf_VE and Leaf_V4 for channels
+  # 2, 4 and 5. Only interpret these as pooled stages if all 30 original
+  # reporter IDs and their group assignments match the study design.
+  if (is.data.frame(sample_info) && nrow(sample_info) == nrow(design) &&
+      "group" %in% names(sample_info)) {
+    for (field in intersect(c("maxquant_id", "channel"), names(sample_info))) {
+      ids <- as.character(sample_info[[field]])
+      idx <- match(ids, design$channel)
+      if (anyNA(idx) || anyDuplicated(idx)) next
+      expected <- .protvis_dep_paper_key(design$group[idx])
+      short <- sub("_Root_V1_V2$", "_Root_V2", expected)
+      short <- sub("_Shoot_VE_V2$", "_Shoot_VE", short)
+      short <- sub("_Shoot_V4_V8$", "_Shoot_V4", short)
+      actual <- .protvis_dep_paper_key(sample_info$group)
+      if (!all(!is.na(actual) & (actual == expected | actual == short))) next
+      for (i in seq_along(groups)) {
+        mapped <- unique(expected[actual == key[i]])
+        if (length(mapped) == 1L) key[i] <- mapped
+      }
+      break
+    }
+  }
   for (name in names(pairs)) {
-    target <- pairs[[name]]
+    target <- .protvis_dep_paper_key(pairs[[name]])
     if (any(duplicated(key) & key %in% target)) return(NULL)
     index <- match(target, key)
     if (anyNA(index)) return(NULL)

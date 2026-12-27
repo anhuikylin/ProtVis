@@ -264,6 +264,12 @@
   Filter(function(x) is.data.frame(x)||is.matrix(x),a)
 }
 
+.pv_validate_contrast_method <- function(engine, has_csv = FALSE, has_queue = FALSE) {
+  if (identical(engine, "welch") && (isTRUE(has_csv) || isTRUE(has_queue)))
+    stop("Welch supports one comparison at a time. Clear the comparison queue and remove the contrasts CSV, or explicitly select limma.", call. = FALSE)
+  invisible(TRUE)
+}
+
 .pv_pipeline_args <- function(input,d) {
   study <- .pv_example(d)
   args <- stats::setNames(lapply(protvis_stage_order(),function(s)
@@ -274,6 +280,7 @@
   if (identical(input$engine,"limma")) args$differential_analysis$method <- "limma"
   if (identical(input$engine,"welch")) args$differential_analysis$method <- "welch"
   if (!is.null(input$contrasts)) {
+    .pv_validate_contrast_method(input$engine, has_csv = TRUE)
     pairs <- utils::read.csv(input$contrasts$datapath,colClasses="character")
     if (!all(c("contrast","numerator","reference") %in% names(pairs)) ||
         !nrow(pairs) || anyNA(pairs) || any(!nzchar(pairs$contrast)) || anyDuplicated(pairs$contrast))
@@ -335,6 +342,7 @@
         shiny::actionButton(ns("clear_contrasts"),"Clear comparisons",class="btn-sm btn-default")
       ),
       shiny::uiOutput(ns("selected_contrasts_ui")),
+      shiny::helpText("Queued and CSV comparisons use limma. For Welch, clear comparisons and select one numerator/reference pair."),
       shiny::fileInput(ns("contrasts"),"Optional limma contrasts CSV (contrast, numerator, reference)",accept=".csv"),
       number("fold","Absolute log2 fold change",1,0,Inf,.1),
       number("fdr","FDR threshold",.05,.0001,1,.01)),
@@ -373,6 +381,7 @@
   p <- .pv_pipeline_args(input,d)[[node]]
   if (stage=="differential_analysis" && is.null(input$contrasts) &&
       !is.null(queued_contrasts) && nrow(queued_contrasts) > 0L) {
+    .pv_validate_contrast_method(input$engine, has_queue = TRUE)
     p$contrasts <- stats::setNames(lapply(seq_len(nrow(queued_contrasts)), function(i) c(as.character(queued_contrasts$numerator[i]), as.character(queued_contrasts$reference[i]))), as.character(queued_contrasts$contrast))
     demo_stages <- c("Root_VE", "Root_V1-V2", "Root_V4", "Shoot_VE-V2", "Shoot_V4-V8")
     demo_num <- paste0("B73_", demo_stages)
@@ -448,6 +457,10 @@
     ))
     if (stage=="differential_analysis") {
       shiny::observeEvent(input$add_contrast, {
+        if (identical(input$engine, "welch")) {
+          shiny::showNotification("Welch uses one comparison without a queue.", type = "warning")
+          return()
+        }
         num <- input$first_group; ref <- input$second_group
         shiny::req(nzchar(num), nzchar(ref))
         if (identical(num, ref)) {
@@ -464,6 +477,10 @@
         queued_contrasts(rbind(cur, row))
       }, ignoreInit=TRUE)
       shiny::observeEvent(input$add_demo_contrasts, {
+        if (identical(input$engine, "welch")) {
+          shiny::showNotification("Select limma or Dataset default to queue study comparisons.", type = "warning")
+          return()
+        }
         info <- state$dataset$sample_info
         grps <- unique(as.character(info$group))
         b73 <- grps[grepl("^B73_", grps)]
