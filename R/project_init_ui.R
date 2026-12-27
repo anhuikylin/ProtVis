@@ -191,8 +191,8 @@ project_init_ui <- function(id) {
     shiny::actionButton(ns("run_button"), "Project init",
                         class = "pv-run-button"),
     shiny::uiOutput(ns("project_init_status")),
-    bslib::card(
-      bslib::card_body(fill = FALSE,
+    shiny::div(class = "card", style = "flex: none; min-width: 0;",
+      shiny::div(style = "display: block; padding: 1rem; min-width: 0;",
         bslib::navset_tab(
           id = ns("preview_tabs"),
           header = NULL,
