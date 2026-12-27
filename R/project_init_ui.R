@@ -82,34 +82,12 @@
 project_init_ui <- function(id) {
   ns <- NS(id)
   shiny::tagList(
-    shiny::tags$script(shiny::HTML("
-      (function() {
-        function closeProtVisShinyFiles() {
-          $('.sF-modalContainer').stop(true, true).hide().remove();
-          $('.sF-modalBackdrop').remove();
-          $('body').removeClass('modal-open');
-          if ($('body').css('overflow') === 'hidden') {
-            $('body').css('overflow', '');
-          }
-        }
-
-        // Primary path: close only after the server has successfully parsed
-        // and accepted a directory selection.
-        Shiny.addCustomMessageHandler(
-          'protvis_close_shinyfiles',
-          function(message) {
-            window.setTimeout(closeProtVisShinyFiles, 25);
-          }
-        );
-
-        // Defensive fallback for shinyFiles versions that leave their custom
-        // modal mounted after the Select button has emitted its Shiny input.
-        $(document)
-          .off('click.protvisShinyFiles', '#sF-selectButton')
-          .on('click.protvisShinyFiles', '#sF-selectButton', function() {
-            window.setTimeout(closeProtVisShinyFiles, 250);
-          });
-      })();
+    # shinyFiles uses Bootstrap 3's "in" class. Bootstrap 5 expects "show".
+    # Leave selection, cancellation and cleanup to the widget itself.
+    shiny::tags$style(shiny::HTML("
+      .sF-modalContainer.modal.fade.in { opacity: 1; }
+      .sF-modalContainer.modal.fade.in .modal-dialog { transform: none; }
+      .sF-modalBackdrop.modal-backdrop.fade.in { opacity: .5; }
     ")),
     bslib::page_sidebar(
     sidebar = bslib::sidebar(
@@ -282,21 +260,22 @@ project_init_server <- function(id, shared_state) {
     # Pass shinyFiles only accessible, uniquely named roots. In particular,
     # avoid localized WMIC/PowerShell output on Windows, which can leave the
     # chooser modal open with empty directory and content panes.
-    volumes <- tryCatch(.protvis_directory_roots(), error = function(e) c("Current directory" = normalizePath(getwd(), winslash = "/", mustWork = FALSE)))
-    tryCatch(shinyFiles::shinyDirChoose(
-      input,
-      "prj_wd",
-      roots = volumes,
-      session = session,
-      defaultRoot = names(volumes)[[1L]]
-    ), error = function(e) NULL)
-    tryCatch(shinyFiles::shinyDirChoose(
-      input,
-      "raw_directory",
-      roots = volumes,
-      session = session,
-      defaultRoot = names(volumes)[[1L]]
-    ), error = function(e) NULL)
+    volumes <- .protvis_directory_roots()
+    register_directory <- function(id) {
+      force(id)
+      shinyFiles::shinyDirChoose(
+        input, id, roots = volumes, session = session,
+        defaultRoot = names(volumes)[[1L]]
+      )
+    }
+    for (chooser in c("prj_wd", "raw_directory")) {
+      tryCatch(register_directory(chooser), error = function(e) {
+        shiny::showNotification(
+          paste("Unable to initialize", chooser, conditionMessage(e)),
+          type = "error", duration = NULL
+        )
+      })
+    }
     # Listen to directory selection and update shared_state$workdir
     shiny::observeEvent(input$prj_wd, {
       # shinyDirButton first emits its button-click value (for example 1L).
@@ -310,7 +289,6 @@ project_init_server <- function(id, shared_state) {
 
         shared_state$workdir <- selected_dir
         shiny::updateTextInput(session, "manual_workdir", value = shared_state$workdir)
-        session$sendCustomMessage("protvis_close_shinyfiles", list())
         shiny::showNotification(
           paste("Working directory set to:", shared_state$workdir),
           type = "message"
@@ -322,7 +300,7 @@ project_init_server <- function(id, shared_state) {
           duration = NULL
         )
       })
-    }, ignoreInit = TRUE)
+    }, ignoreNULL = TRUE)
     shiny::observeEvent(input$apply_manual_workdir, {
       manual_path <- trimws(input$manual_workdir %||% "")
       if (!nzchar(manual_path)) {
@@ -377,7 +355,6 @@ project_init_server <- function(id, shared_state) {
         shared_state$raw_directory <- selected_dir
         shared_state$raw_manifest <- NULL
         shared_state$raw_check <- NULL
-        session$sendCustomMessage("protvis_close_shinyfiles", list())
       }, error = function(e) {
         shiny::showNotification(
           paste("Unable to select mzML directory:", conditionMessage(e)),
