@@ -416,6 +416,15 @@ overview_ui <- function(id) {
           bslib::accordion_panel(
             title = "Cumulative protein abundance",
             icon = bsicons::bs_icon("graph-up-arrow"),
+          shiny::selectInput(
+            ns("cum_source"),
+            "Data source",
+            choices = c(
+              "Precursor MS1 intensity (Figure 4D)" = "precursor",
+              "Active expression matrix" = "active"
+            ),
+            selected = "precursor"
+          ),
             shiny::selectInput(
               ns("cum_mode"),
               "Curve mode",
@@ -428,12 +437,12 @@ overview_ui <- function(id) {
             colourpicker::colourInput(
               ns("cum_col_1"),
               "Group 1 color",
-              value = "#D55740"
+              value = "#E6623C"
             ),
             colourpicker::colourInput(
               ns("cum_col_2"),
               "Group 2 color",
-              value = "#455C91"
+              value = "#3F6FA8"
             ),
             shiny::numericInput(
               ns("cum_plot_width"),
@@ -1997,7 +2006,7 @@ overview_server <- function(id, shared_state) {
       }
     )
 
-    draw_cum_abundance_plot <- function(curves, col1 = "#D55740", col2 = "#455C91") {
+    draw_cum_abundance_plot <- function(curves, col1 = "#E6623C", col2 = "#3F6FA8") {
       shiny::req(!base::is.null(curves), base::nrow(curves) > 0L)
       raw_groups <- base::unique(base::as.character(curves$group))
       priority <- base::c("B73", "Y12")
@@ -2008,11 +2017,11 @@ overview_server <- function(id, shared_state) {
         line_types <- "solid"
       } else if (n_grp == 2L) {
         palette_cols <- c(col1, col2)
-        line_types <- base::c("solid", "43")
+        line_types <- base::c(1L, 2L)
       } else {
         extra_cols <- grDevices::hcl.colors(n_grp - 2L, "Dark 2")
         palette_cols <- c(col1, col2, extra_cols)
-        line_types <- base::rep_len(base::c("solid", "43"), n_grp)
+        line_types <- base::rep_len(base::c(1L, 2L), n_grp)
       }
       base::names(palette_cols) <- groups
       base::names(line_types) <- groups
@@ -2026,7 +2035,7 @@ overview_server <- function(id, shared_state) {
       graphics::plot(
         NA,
         xlim = c(0, x_upper),
-        ylim = c(0, 1),
+        ylim = c(0, 1.03),
         xlab = "Proteins ranked high to low",
         ylab = "Cumulative abundance",
         main = "",
@@ -2039,7 +2048,14 @@ overview_server <- function(id, shared_state) {
 
       has_type <- "type" %in% base::colnames(curves)
       has_curve <- "curve" %in% base::colnames(curves)
-      if (has_type) {
+      if ("type" %in% names(curves) && any(curves$type == "precursor")) {
+    for (cid in base::unique(base::as.character(curves$curve))) {
+      sub_df <- curves[curves$curve == cid, , drop = FALSE]
+      sub_df <- sub_df[base::order(sub_df$rank), , drop = FALSE]
+      grp <- base::as.character(sub_df$group[1L])
+      graphics::lines(sub_df$rank, sub_df$cumulative, col = palette_cols[[grp]], lty = line_types[[grp]], lwd = 1.4)
+    }
+  } else if (has_type) {
         mean_df <- curves[curves$type == "mean", , drop = FALSE]
         has_mean <- base::nrow(mean_df) > 0L
         sample_df <- curves[curves$type == "sample", , drop = FALSE]
@@ -2134,7 +2150,52 @@ overview_server <- function(id, shared_state) {
         }
       }
 
-      if (base::is.null(mat) || base::ncol(mat) == 0L || base::nrow(mat) == 0L) {
+      source_mode <- input$cum_source %||% "precursor"
+    if (base::identical(source_mode, "precursor")) {
+      p_file <- base::tryCatch(
+        ProtVisDatabase::protvis_database_path(
+          "extdata", "studies", "B73_Y12", "Figure4D_precursor_intensity.csv",
+          must_work = FALSE
+        ),
+        error = function(e) ""
+      )
+      active_cols <- if (!base::is.null(mat) && base::ncol(mat) > 0L) base::colnames(mat) else base::character(0)
+      use_precursor <- base::nzchar(p_file) && base::file.exists(p_file) &&
+        (base::length(active_cols) == 0L ||
+          (base::any(base::grepl("B73", active_cols)) && base::any(base::grepl("Y12", active_cols))))
+      if (base::isTRUE(use_precursor)) {
+        pg <- utils::read.csv(p_file, stringsAsFactors = FALSE, check.names = FALSE)
+        channels <- c(
+          "Intensity_B73_TMT1", "Intensity_B73_TMT2", "Intensity_B73_TMT3",
+          "Intensity_Y12_TMT1", "Intensity_Y12_TMT2", "Intensity_Y12_TMT3"
+        )
+        channels <- channels[channels %in% base::names(pg)]
+        if (base::length(channels) > 0L) {
+          curve_list <- base::lapply(channels, function(cn) {
+            vals <- base::as.numeric(pg[[cn]])
+            v <- base::sort(vals[base::is.finite(vals) & vals > 0], decreasing = TRUE)
+            if (base::length(v) == 0L) return(NULL)
+            base::data.frame(
+              rank = base::seq_along(v),
+              cumulative = base::cumsum(v) / base::sum(v),
+              group = if (base::grepl("B73", cn)) "B73" else "Y12",
+              curve = base::sub("^Intensity_", "", cn),
+              type = "precursor",
+              stringsAsFactors = FALSE
+            )
+          })
+          curve_list <- base::Filter(base::Negate(base::is.null), curve_list)
+          if (base::length(curve_list) > 0L) {
+            res_df <- base::do.call(base::rbind, curve_list)
+            base::rownames(res_df) <- NULL
+            rv$cum_curves <- res_df
+            return(base::invisible(res_df))
+          }
+        }
+      }
+    }
+
+    if (base::is.null(mat) || base::ncol(mat) == 0L || base::nrow(mat) == 0L) {
         rv$cum_curves <- NULL
         if (base::isTRUE(show_warning)) {
           shiny::showNotification(
@@ -2272,7 +2333,8 @@ overview_server <- function(id, shared_state) {
     })
 
     shiny::observe({
-      input$cum_mode
+      input$cum_source
+    input$cum_mode
       shared_state$dataset$analysis_results$noise_correction$corrected
       shared_state$dataset$expression_data
       rv$transformed_matrix
@@ -2290,8 +2352,8 @@ overview_server <- function(id, shared_state) {
       )
       draw_cum_abundance_plot(
         rv$cum_curves,
-        col1 = input$cum_col_1 %||% "#D55740",
-        col2 = input$cum_col_2 %||% "#455C91"
+        col1 = input$cum_col_1 %||% "#E6623C",
+        col2 = input$cum_col_2 %||% "#3F6FA8"
       )
     })
 
@@ -2308,8 +2370,8 @@ overview_server <- function(id, shared_state) {
         )
         draw_cum_abundance_plot(
           rv$cum_curves,
-          col1 = input$cum_col_1 %||% "#D55740",
-          col2 = input$cum_col_2 %||% "#455C91"
+          col1 = input$cum_col_1 %||% "#E6623C",
+          col2 = input$cum_col_2 %||% "#3F6FA8"
         )
         grDevices::dev.off()
       }
