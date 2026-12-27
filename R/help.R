@@ -17,22 +17,27 @@ help_ui <- function() {
     shiny::div(
       class = "protvis-page pv-help-page",
       shiny::tags$style(shiny::HTML("
-        .pv-help-page { max-width: 1500px; margin: 0 auto; padding: 18px 0 42px; }
-        .pv-help-page .pv-help-hero { padding: 30px 34px; border: 1px solid #d7e3ef; border-radius: 22px; background: linear-gradient(135deg, #ffffff 0%, #eef8fd 100%); box-shadow: 0 12px 32px rgba(24, 50, 74, 0.07); }
-        .pv-help-page .pv-help-hero h2 { margin: 7px 0 9px; color: #18324a; font-weight: 800; }
-        .pv-help-page .pv-help-hero p { max-width: 920px; margin: 0; color: #52616b; line-height: 1.7; }
-        .pv-help-page .pv-help-note { margin-top: 20px; padding: 14px 16px; border-left: 4px solid #1787c9; border-radius: 10px; background: #ffffff; color: #36566d; line-height: 1.6; }
-        .pv-help-page .pv-help-step { height: 100%; border: 1px solid #d7e3ef; border-radius: 18px; background: #fff; }
-        .pv-help-page .pv-help-step .card-header { color: #18324a; font-weight: 800; background: #f8fbfe; border-bottom: 1px solid #d7e3ef; }
-        .pv-help-page .pv-help-step .card-body { color: #405568; line-height: 1.65; }
+        .pv-help-page { max-width: 1500px; margin: 0 auto; padding: 18px 0 42px; color: var(--pv-text); }
+        .pv-help-page .pv-help-hero { padding: 30px 34px; border: 1px solid var(--pv-border); border-top: 3px solid var(--pv-primary); border-radius: var(--pv-radius-lg); background: linear-gradient(135deg, var(--pv-surface) 0%, var(--pv-surface-soft) 62%, var(--pv-primary-soft) 100%); box-shadow: var(--pv-shadow-md); }
+        .pv-help-page .pv-help-hero h2 { margin: 7px 0 9px; color: var(--pv-text); font-weight: 800; }
+        .pv-help-page .pv-help-hero p { max-width: 920px; margin: 0; color: var(--pv-muted); line-height: 1.7; }
+        .pv-help-page .pv-help-note { margin-top: 20px; padding: 14px 16px; border: 1px solid var(--pv-border); border-left: 4px solid var(--pv-primary); border-radius: 10px; background: var(--pv-primary-soft); color: var(--pv-text); line-height: 1.6; }
+        .pv-help-page .pv-help-step { height: 100%; border: 1px solid var(--pv-border); border-radius: var(--pv-radius-lg); background: var(--pv-surface); box-shadow: var(--pv-shadow-md); transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease; }
+        .pv-help-page .pv-help-step:hover { transform: translateY(-2px); border-color: var(--pv-primary); box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08); }
+        .pv-help-page .pv-help-step .card-header { color: var(--pv-text); font-weight: 800; background: var(--pv-surface-soft); border-bottom: 1px solid var(--pv-border); }
+        .pv-help-page .pv-help-step .card-body { color: var(--pv-muted); line-height: 1.65; }
         .pv-help-page .pv-help-step ul { margin: 0; padding-left: 1.2rem; }
         .pv-help-page .pv-help-step li + li { margin-top: 8px; }
-        .pv-help-page .pv-help-index { display: inline-flex; width: 27px; height: 27px; align-items: center; justify-content: center; margin-right: 8px; border: 1px solid #a9c5dd; border-radius: 50%; color: #1f5a85; font-size: 13px; }
-        .pv-help-page .pv-help-section-title { margin: 30px 0 14px; color: #18324a; font-size: 1.35rem; font-weight: 800; }
-        .pv-help-page .pv-help-table td:first-child { color: #18324a; font-weight: 750; }
-        .pv-help-page .pv-help-table td { color: #526b7c; vertical-align: top; line-height: 1.5; }
-        .pv-help-page .pv-help-faq .accordion-button { color: #18324a; font-weight: 700; }
-        .pv-help-page .pv-help-faq p { color: #52616b; line-height: 1.65; }
+        .pv-help-page .pv-help-index { display: inline-flex; width: 27px; height: 27px; align-items: center; justify-content: center; margin-right: 8px; border: none; border-radius: 50%; background: linear-gradient(135deg, var(--pv-primary) 0%, var(--pv-primary-end) 100%); color: #ffffff; font-size: 13px; font-weight: 700; box-shadow: 0 2px 8px rgba(15, 98, 254, 0.24); }
+        .pv-help-page .pv-help-section-title { margin: 30px 0 14px; color: var(--pv-text); font-size: 1.35rem; font-weight: 800; }
+        .pv-help-page .pv-help-table td:first-child { color: var(--pv-text); font-weight: 750; }
+        .pv-help-page .pv-help-table td { color: var(--pv-muted); vertical-align: top; line-height: 1.5; }
+        .pv-help-page .pv-help-faq { margin-top: 1.25rem; }
+        .pv-help-page .pv-help-faq .accordion-item { border: 1px solid var(--pv-border); border-radius: var(--pv-radius-lg); overflow: hidden; background: var(--pv-surface); box-shadow: var(--pv-shadow-md); }
+        .pv-help-page .pv-help-faq .accordion-button { color: var(--pv-text); font-weight: 700; padding: 0.9rem 1.15rem; background: var(--pv-surface-soft); }
+        .pv-help-page .pv-help-faq .accordion-body { padding: 1rem 1.2rem; }
+        .pv-help-page .pv-help-faq p { color: var(--pv-muted); line-height: 1.65; margin-bottom: 0.75rem; }
+        .pv-help-page .pv-help-faq p:last-child { margin-bottom: 0; }
       ")),
       shiny::div(
         class = "pv-help-hero",
