@@ -1154,17 +1154,8 @@ DEP_analysis_server <- function(id, shared_state) {
         !is.na(groups) & nzchar(groups) & groups != "Unassigned"
       ]
 
-      archived_stages <- c(
-        "Root_VE", "Root_V1.V2", "Root_V4",
-        "Leaf_VE.V1.V2", "Leaf_V4.V6.V8"
-      )
-      archived <- data.frame(
-        Group1 = paste0("B73_", archived_stages),
-        Group2 = paste0("Y12_", archived_stages),
-        stringsAsFactors = FALSE
-      )
-      keep <- archived$Group1 %in% groups & archived$Group2 %in% groups
-      if (all(keep)) return(archived)
+      paper <- .protvis_dep_paper_pairs(groups)
+      if (!is.null(paper)) return(paper)
 
       b73 <- groups[grepl("^B73_", groups)]
       y12 <- groups[grepl("^Y12_", groups)]
@@ -1192,7 +1183,7 @@ DEP_analysis_server <- function(id, shared_state) {
 
     output$demo_compare_table <- DT::renderDT({
       DT::datatable(
-        demo_compare_data(),
+        .protvis_dep_paper_pairs(rv$sample_info$group) %||% .protvis_dep_paper_pairs(),
         rownames = FALSE,
         options = list(
           dom = "t", paging = FALSE, searching = FALSE,
@@ -1352,7 +1343,12 @@ DEP_analysis_server <- function(id, shared_state) {
     })
 
     shiny::observeEvent(input$use_demo_data, {
-      rv$compare_data <- demo_compare_data()
+      pairs <- if (length(rv$sample_info$group)) .protvis_dep_paper_pairs(rv$sample_info$group)
+      if (is.null(pairs)) {
+        shiny::showNotification("Load the five paired B73 and Y12 stages first.", type = "warning")
+        return(invisible(NULL))
+      }
+      rv$compare_data <- pairs
       reset_dep()
     }, ignoreInit = TRUE)
 
@@ -2302,4 +2298,25 @@ DEP_analysis_server <- function(id, shared_state) {
       )
     })
   })
+}
+
+# Preserve the original group labels for exact sample lookup in DEP.
+.protvis_dep_paper_pairs <- function(groups = character()) {
+  stages <- unique(.pv_pub_design()$stage)
+  pairs <- data.frame(Group1 = paste0("B73_", stages),
+                      Group2 = paste0("Y12_", stages), stringsAsFactors = FALSE)
+  if (!length(groups)) return(pairs)
+  groups <- unique(as.character(groups))
+  key <- gsub("[.\u2013\u2014]", "-", trimws(groups))
+  key <- sub("_Leaf_", "_Shoot_", key, fixed = TRUE)
+  key <- sub("_Shoot_VE-V1-V2$", "_Shoot_VE-V2", key)
+  key <- sub("_Shoot_V4-V6-V8$", "_Shoot_V4-V8", key)
+  for (name in names(pairs)) {
+    target <- pairs[[name]]
+    if (any(duplicated(key) & key %in% target)) return(NULL)
+    index <- match(target, key)
+    if (anyNA(index)) return(NULL)
+    pairs[[name]] <- groups[index]
+  }
+  pairs
 }
