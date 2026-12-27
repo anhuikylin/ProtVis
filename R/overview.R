@@ -2130,7 +2130,7 @@ overview_server <- function(id, shared_state) {
 
     compute_cum_abundance_curves <- function(show_warning = FALSE) { base::tryCatch({
       mat <- NULL
-      ds <- base::tryCatch(shared_state$dataset, error = function(e) NULL); nc_corr <- base::tryCatch(if (methods::isS4(ds)) methods::slot(ds, "analysis_results")$noise_correction$corrected else ds$analysis_results$noise_correction$corrected, error = function(e) NULL); expr_mat <- base::tryCatch(if (methods::isS4(ds)) methods::slot(ds, "expression_data") else ds$expression_data, error = function(e) NULL); if (!base::is.null(nc_corr)) {
+      ds <- base::tryCatch(shared_state$dataset, error = function(e) NULL); nc_corr <- base::tryCatch(if (base::isS4(ds)) methods::slot(ds, "analysis_results")$noise_correction$corrected else ds$analysis_results$noise_correction$corrected, error = function(e) NULL); expr_mat <- base::tryCatch(if (base::isS4(ds)) methods::slot(ds, "expression_data") else ds$expression_data, error = function(e) NULL); if (!base::is.null(nc_corr)) {
         mat <- base::as.matrix(nc_corr)
       } else if (!base::is.null(expr_mat)) {
         mat <- base::as.matrix(expr_mat)
@@ -2335,8 +2335,8 @@ overview_server <- function(id, shared_state) {
     shiny::observe({
       input$cum_source
     input$cum_mode
-      ds_obs <- base::tryCatch(shared_state$dataset, error = function(e) NULL); nc_obs <- base::tryCatch(if (methods::isS4(ds_obs)) methods::slot(ds_obs, "analysis_results")$noise_correction$corrected else ds_obs$analysis_results$noise_correction$corrected, error = function(e) NULL)
-      expr_obs <- base::tryCatch(if (methods::isS4(ds_obs)) methods::slot(ds_obs, "expression_data") else ds_obs$expression_data, error = function(e) NULL)
+      ds_obs <- base::tryCatch(shared_state$dataset, error = function(e) NULL); nc_obs <- base::tryCatch(if (base::isS4(ds_obs)) methods::slot(ds_obs, "analysis_results")$noise_correction$corrected else ds_obs$analysis_results$noise_correction$corrected, error = function(e) NULL)
+      expr_obs <- base::tryCatch(if (base::isS4(ds_obs)) methods::slot(ds_obs, "expression_data") else ds_obs$expression_data, error = function(e) NULL)
       rv$transformed_matrix
       rv$normalized_matrix
       rv$sample_info
