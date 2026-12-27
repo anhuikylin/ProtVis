@@ -2024,7 +2024,12 @@ overview_server <- function(id, shared_state) {
     paper_source <- shiny::reactive({
       source <- input$cum_source %||% "auto"
       identical(source, "precursor") ||
-        (identical(source, "auto") && .pv_example(shared_state$dataset))
+        (identical(source, "auto") && .pv_is_b73_y12_study(
+          dataset = base::tryCatch(shared_state$dataset, error = function(e) NULL),
+          sample_info = rv$sample_info %||% base::tryCatch(shared_state$sample_info, error = function(e) NULL),
+          expr_mat = rv$transformed_matrix %||% rv$normalized_matrix %||% base::tryCatch(shared_state$expression_matrix, error = function(e) NULL),
+          expr_name = base::tryCatch(shared_state$expression_matrix_name, error = function(e) NULL)
+        ))
     })
     output$paper_source <- shiny::renderText(if (paper_source()) "yes" else "no")
     shiny::outputOptions(output, "paper_source", suspendWhenHidden = FALSE)
@@ -2178,18 +2183,8 @@ overview_server <- function(id, shared_state) {
         mat <- base::as.matrix(expr_mat)
       } else if (!base::is.null(rv$transformed_matrix)) {
         mat <- base::as.matrix(rv$transformed_matrix)
-        storage.mode(mat) <- "numeric"
-        finite_vals <- mat[base::is.finite(mat)]
-        if (base::length(finite_vals) > 0L && base::max(finite_vals) <= 100) {
-          mat <- 2^mat
-        }
       } else if (!base::is.null(rv$normalized_matrix)) {
         mat <- base::as.matrix(rv$normalized_matrix)
-        storage.mode(mat) <- "numeric"
-        finite_vals <- mat[base::is.finite(mat)]
-        if (base::length(finite_vals) > 0L && base::max(finite_vals) <= 100) {
-          mat <- 2^mat
-        }
       }
 
       if (base::is.null(mat) || base::ncol(mat) == 0L || base::nrow(mat) == 0L) {
@@ -2209,7 +2204,7 @@ overview_server <- function(id, shared_state) {
         mat <- mat[!base::startsWith(rn, "REV__"), , drop = FALSE]
       }
       finite_vals <- mat[base::is.finite(mat)]
-      if (FALSE) {
+      if (base::length(finite_vals) > 0L && base::max(finite_vals) <= 100) {
         mat <- 2^mat
       }
 
@@ -2348,7 +2343,7 @@ overview_server <- function(id, shared_state) {
       rv$transformed_matrix
       rv$normalized_matrix
       rv$sample_info
-      if (!base::is.null(nc_obs) || !base::is.null(expr_obs) || !base::is.null(rv$transformed_matrix) || !base::is.null(rv$normalized_matrix)) base::tryCatch(compute_cum_abundance_curves(show_warning = FALSE), error = function(e) NULL)
+      if (base::isTRUE(paper_source()) || !base::is.null(nc_obs) || !base::is.null(expr_obs) || !base::is.null(rv$transformed_matrix) || !base::is.null(rv$normalized_matrix)) base::tryCatch(compute_cum_abundance_curves(show_warning = FALSE), error = function(e) NULL)
     })
 
     output$cum_abundance_plot <- shiny::renderPlot({
@@ -2385,6 +2380,54 @@ overview_server <- function(id, shared_state) {
       }
     )
   })
+}
+
+.pv_is_b73_y12_study <- function(dataset = NULL, sample_info = NULL,
+                                 expr_mat = NULL, expr_name = NULL) {
+  if (base::isTRUE(base::tryCatch(.pv_example(dataset), error = function(e) FALSE))) {
+    return(TRUE)
+  }
+  if (!base::is.null(expr_name) &&
+      base::grepl("Maxquant_Export", base::as.character(expr_name)[1L], ignore.case = TRUE)) {
+    return(TRUE)
+  }
+  snames <- character(0)
+  if (!base::is.null(dataset)) {
+    em <- base::tryCatch(
+      if (base::isS4(dataset)) methods::slot(dataset, "expression_data") else dataset$expression_data,
+      error = function(e) NULL
+    )
+    if (!base::is.null(em) && !base::is.null(base::colnames(em))) {
+      snames <- base::c(snames, base::as.character(base::colnames(em)))
+    }
+    si_ds <- base::tryCatch(
+      if (base::isS4(dataset)) methods::slot(dataset, "sample_info") else dataset$sample_info,
+      error = function(e) NULL
+    )
+    if (base::is.data.frame(si_ds)) {
+      if (!base::is.null(base::rownames(si_ds))) snames <- base::c(snames, base::as.character(base::rownames(si_ds)))
+      si_cols <- base::tolower(base::colnames(si_ds))
+      if ("sample" %in% si_cols) snames <- base::c(snames, base::as.character(si_ds[[base::match("sample", si_cols)]]))
+    }
+  }
+  if (!base::is.null(expr_mat) && !base::is.null(base::colnames(expr_mat))) {
+    snames <- base::c(snames, base::as.character(base::colnames(expr_mat)))
+  }
+  if (base::is.data.frame(sample_info)) {
+    if (!base::is.null(base::rownames(sample_info))) snames <- base::c(snames, base::as.character(base::rownames(sample_info)))
+    si_cols <- base::tolower(base::colnames(sample_info))
+    if ("sample" %in% si_cols) snames <- base::c(snames, base::as.character(sample_info[[base::match("sample", si_cols)]]))
+  }
+  snames <- base::unique(snames[base::nzchar(snames)])
+  if (base::length(snames) >= 6L) {
+    has_b73 <- base::any(base::grepl("^B73_", snames))
+    has_y12 <- base::any(base::grepl("^Y12_", snames))
+    has_stages <- base::any(base::grepl("Root_VE|Root_V1-V2|Root_V4|Shoot_VE-V2|Shoot_V4-V8", snames))
+    if (has_b73 && has_y12 && has_stages) {
+      return(TRUE)
+    }
+  }
+  FALSE
 }
 
 # Figure 4D uses six raw MS1 channels, independently ranked before accumulation.
