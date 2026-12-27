@@ -2177,14 +2177,28 @@ overview_server <- function(id, shared_state) {
         return(invisible(NULL))
       }
       mat <- NULL
+      is_log_scale <- FALSE
       ds <- base::tryCatch(shared_state$dataset, error = function(e) NULL); nc_corr <- base::tryCatch(if (base::isS4(ds)) methods::slot(ds, "analysis_results")$noise_correction$corrected else ds$analysis_results$noise_correction$corrected, error = function(e) NULL); expr_mat <- base::tryCatch(if (base::isS4(ds)) methods::slot(ds, "expression_data") else ds$expression_data, error = function(e) NULL); if (!base::is.null(nc_corr)) {
         mat <- base::as.matrix(nc_corr)
       } else if (!base::is.null(expr_mat)) {
         mat <- base::as.matrix(expr_mat)
+        is_log_scale <- base::isTRUE(base::tryCatch({
+          ar <- if (base::isS4(ds)) methods::slot(ds, "analysis_results") else ds$analysis_results
+          md <- if (base::isS4(ds)) methods::slot(ds, "metadata") else ds$metadata
+          ph <- if (base::isS4(ds)) methods::slot(ds, "process_history") else ds$process_history
+          !base::is.null(ar$transformation) ||
+            !base::is.null(ar$normalization) ||
+            base::isTRUE(md$is_log_transformed) ||
+            (base::is.list(ph) && base::any(base::vapply(ph, function(x) {
+              base::grepl("transform|log2|normaliz", base::paste(x$step, x$action, x$method, collapse = " "), ignore.case = TRUE)
+            }, base::logical(1L))))
+        }, error = function(e) FALSE))
       } else if (!base::is.null(rv$transformed_matrix)) {
         mat <- base::as.matrix(rv$transformed_matrix)
+        is_log_scale <- TRUE
       } else if (!base::is.null(rv$normalized_matrix)) {
         mat <- base::as.matrix(rv$normalized_matrix)
+        is_log_scale <- TRUE
       }
 
       if (base::is.null(mat) || base::ncol(mat) == 0L || base::nrow(mat) == 0L) {
@@ -2204,7 +2218,7 @@ overview_server <- function(id, shared_state) {
         mat <- mat[!base::startsWith(rn, "REV__"), , drop = FALSE]
       }
       finite_vals <- mat[base::is.finite(mat)]
-      if (base::length(finite_vals) > 0L && base::max(finite_vals) <= 100) {
+      if (base::isTRUE(is_log_scale) && base::length(finite_vals) > 0L && base::max(finite_vals) <= 100) {
         mat <- 2^mat
       }
 
@@ -2387,10 +2401,6 @@ overview_server <- function(id, shared_state) {
   if (base::isTRUE(base::tryCatch(.pv_example(dataset), error = function(e) FALSE))) {
     return(TRUE)
   }
-  if (!base::is.null(expr_name) &&
-      base::grepl("Maxquant_Export", base::as.character(expr_name)[1L], ignore.case = TRUE)) {
-    return(TRUE)
-  }
   snames <- character(0)
   if (!base::is.null(dataset)) {
     em <- base::tryCatch(
@@ -2419,6 +2429,10 @@ overview_server <- function(id, shared_state) {
     if ("sample" %in% si_cols) snames <- base::c(snames, base::as.character(sample_info[[base::match("sample", si_cols)]]))
   }
   snames <- base::unique(snames[base::nzchar(snames)])
+  if (base::length(snames) == 0L) {
+    return(!base::is.null(expr_name) &&
+      base::grepl("Maxquant_Export", base::as.character(expr_name)[1L], ignore.case = TRUE))
+  }
   if (base::length(snames) >= 6L) {
     has_b73 <- base::any(base::grepl("^B73_", snames))
     has_y12 <- base::any(base::grepl("^Y12_", snames))
