@@ -171,7 +171,7 @@
       samples=samples,contrasts=contrasts,legacy=legacy)
     return(d)
   }
-  if (stage=="enrichment" && (example || !is.null(p$sets) || !is.null(p$background))) {
+  if (stage %in% c("enrichment", "gsea") && (example || !is.null(p$sets) || !is.null(p$background) || !is.null(tryCatch(.pv_study_paths(), error = function(e) NULL)))) {
     return(.pv_enrich_active(d,p))
   }
   .protvis_base_stage(d,stage,p)
