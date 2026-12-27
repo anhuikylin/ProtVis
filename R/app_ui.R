@@ -74,16 +74,16 @@ golem_add_external_resources <- function() {
       type = "image/x-icon",
       href = "https://raw.githubusercontent.com/anhuikylin/ProtVis/dev/app/www/ProtVis_ico.ico"
     ),
-    shiny::tags$link(rel = "stylesheet", type = "text/css", href = "www/protvis-theme.css"), shiny::tags$style(shiny::HTML("
+    shiny::tags$style(shiny::HTML("
       :root {
-        --pv-bg: #f5f8fb;
+        --pv-bg: #f1f5f9;
         --pv-surface: #ffffff;
-        --pv-surface-soft: #f8fbff;
-        --pv-border: #dbe8f3;
-        --pv-primary: #1787c9;
-        --pv-primary-soft: #e8f5fc;
-        --pv-text: #1f3447;
-        --pv-muted: #657789;
+        --pv-surface-soft: #f8fafc;
+        --pv-border: #e2e8f0;
+        --pv-primary: #0f62fe;
+        --pv-primary-soft: rgba(15, 98, 254, 0.09);
+        --pv-text: #0f172a;
+        --pv-muted: #475569;
         --pv-shadow: 0 12px 32px rgba(31, 52, 71, 0.08);
       }
 
@@ -850,7 +850,7 @@ golem_add_external_resources <- function() {
         .pv-capability { transition: none; }
       }
     ")),
-    shiny::tags$script(shiny::HTML("
+    shiny::tags$link(rel = "stylesheet", type = "text/css", href = "www/protvis-theme.css"), shiny::tags$script(shiny::HTML("
       (function () {
         function updateSageNavigation(visible) {
           var link = document.querySelector('a.nav-link[data-value=\"sage_search\"]');
