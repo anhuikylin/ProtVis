@@ -171,7 +171,7 @@
       samples=samples,contrasts=contrasts,legacy=legacy)
     return(d)
   }
-  if (stage=="enrichment" && (example || !is.null(p$sets) || !is.null(p$background))) {
+  if (stage %in% c("enrichment", "gsea") && (example || !is.null(p$sets) || !is.null(p$background) || !is.null(tryCatch(.pv_study_paths(), error = function(e) NULL)))) {
     return(.pv_enrich_active(d,p))
   }
   .protvis_base_stage(d,stage,p)
@@ -198,8 +198,8 @@
   previous <- d$analysis_results$enrichment
   only_ora <- identical(p$branch,"enrichment")
   only_gsea <- identical(p$branch,"gsea")
-  if (bundled) {
-    paths <- .pv_study_paths()
+  paths <- tryCatch(.pv_study_paths(), error = function(e) NULL); if (!is.null(paths)) {
+    
     if (!only_gsea && is.null(bg)) bg <- .pv_pub_background(paths[2])
     if (!only_ora && is.null(sets)) sets <- .pv_pub_sets(paths[3])
   }
@@ -386,8 +386,8 @@
   if (stage=="network") p <- list(threshold=input$threshold,max_nodes=input$max_nodes)
   if (node=="enrichment") {
     p$branch <- stage
-    if (stage=="gsea" && is.null(p$sets) && !.pv_example(d)) stop("Choose a GMT file first.")
-    if (stage=="enrichment" && is.null(p$background) && !.pv_example(d))
+    if (stage=="gsea" && is.null(p$sets) && is.null(tryCatch(.pv_study_paths(), error = function(e) NULL))) stop("Choose a GMT file first.")
+    if (stage=="enrichment" && is.null(p$background) && is.null(tryCatch(.pv_study_paths(), error = function(e) NULL)))
       stop("Choose a KEGG workbook first.")
   }
   if (.pv_example(d)) {
@@ -425,7 +425,7 @@
         differential_analysis="Dataset default runs five matched limma comparisons. Select a method for a single contrast or upload a contrast sheet.",
         enrichment="Uses the bundled KEGG background unless you supply a workbook.",
         gsea="Bundled sets use the historical observed-tail P for matched contrasts. This can overstate significance. Custom sets use a two-sided test.",
-        NULL) else if (stage=="differential_analysis") "Default: Welch. A contrast sheet selects limma."
+        NULL) else switch(stage, differential_analysis="Default: Welch. A contrast sheet selects limma.", enrichment="Uses the bundled ProtVisDatabase KEGG background by default unless a custom workbook is uploaded.", gsea="Uses the bundled ProtVisDatabase GSEA gene sets by default unless a custom GMT file is uploaded.", NULL)
       shiny::tagList(shiny::strong(sprintf("%s proteins · %s samples",nrow(d$expression_data),ncol(d$expression_data))),
         if (length(text)) shiny::p(text))
     })
