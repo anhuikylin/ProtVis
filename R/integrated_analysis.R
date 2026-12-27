@@ -358,7 +358,7 @@
     shiny::conditionalPanel("output.active === 'yes'",ns=ns,.pv_stage_controls(stage,ns)),
     if (!is.null(ui)) shiny::tagList(
       shiny::conditionalPanel("output.active === 'yes'",ns=ns,
-        shiny::checkboxInput(ns("advanced"),"Show additional analysis tools",FALSE)),
+        shiny::checkboxInput(ns("advanced"),"Show additional analysis tools",TRUE)),
       shiny::conditionalPanel("output.active !== 'yes' || input.advanced",ns=ns,ui))
     else shiny::conditionalPanel("output.active !== 'yes'",ns=ns,
       shiny::p("Load a dataset in Project init.")))
