@@ -131,6 +131,13 @@ body {
   padding: 1.15rem 1.35rem !important;
 }
 
+/* Preserve contained scrolling inside Protein Workbench's fixed-height shell */
+.pw-base-shell > .bslib-sidebar-layout,
+.pw-base-shell > .bslib-sidebar-layout > .sidebar,
+.pw-base-shell > .bslib-sidebar-layout > .main {
+  overflow-y: auto !important;
+}
+
 .card,
 .bslib-card {
   background: var(--pv-surface) !important;
