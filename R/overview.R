@@ -420,19 +420,27 @@ overview_ui <- function(id) {
             ns("cum_source"),
             "Data source",
             choices = c(
-              "Precursor MS1 intensity (Figure 4D)" = "precursor",
+              "Automatic" = "auto",
+              "B73/Y12 precursor MS1 intensity (Figure 4D)" = "precursor",
               "Active expression matrix" = "active"
             ),
-            selected = "precursor"
+            selected = "auto"
           ),
-            shiny::selectInput(
-              ns("cum_mode"),
-              "Curve mode",
-              choices = c(
-                "By accession (mean)" = "accession",
-                "By sample" = "sample"
-              ),
-              selected = "accession"
+            shiny::conditionalPanel(
+              "output.paper_source === 'yes'", ns = ns,
+              shiny::helpText("Figure 4D · B73 and Y12 · 3 MS1 intensity curves per accession")
+            ),
+            shiny::conditionalPanel(
+              "output.paper_source !== 'yes'", ns = ns,
+              shiny::selectInput(
+                ns("cum_mode"),
+                "Curve mode",
+                choices = c(
+                  "By accession (mean)" = "accession",
+                  "By sample" = "sample"
+                ),
+                selected = "accession"
+              )
             ),
             colourpicker::colourInput(
               ns("cum_col_1"),
@@ -2013,6 +2021,15 @@ overview_server <- function(id, shared_state) {
       }
     )
 
+    paper_source <- shiny::reactive({
+      source <- input$cum_source %||% "auto"
+      identical(source, "precursor") ||
+        (identical(source, "auto") && .pv_example(shared_state$dataset))
+    })
+    output$paper_source <- shiny::renderText(if (paper_source()) "yes" else "no")
+    shiny::outputOptions(output, "paper_source", suspendWhenHidden = FALSE)
+    paper_curves <- shiny::reactive(.pv_figure4d_curves())
+
     draw_cum_abundance_plot <- function(curves, col1 = "#E6623C", col2 = "#3F6FA8") {
       shiny::req(!base::is.null(curves), base::nrow(curves) > 0L)
       raw_groups <- base::unique(base::as.character(curves$group))
@@ -2036,6 +2053,26 @@ overview_server <- function(id, shared_state) {
       x_max <- base::max(curves$rank, na.rm = TRUE)
       old_par <- graphics::par(no.readonly = TRUE)
       base::on.exit(graphics::par(old_par), add = TRUE)
+      if (identical(curves$type[[1L]], "precursor")) {
+        graphics::par(mar = c(3.2, 4.5, 1.2, 1), las = 1, lwd = 0.6)
+        graphics::plot(NULL, xlim = c(0, x_max), ylim = c(0, 1.03),
+                       axes = FALSE, xlab = "", ylab = "")
+        graphics::axis(1)
+        graphics::axis(2, at = seq(0, 1, by = 0.2))
+        graphics::box()
+        graphics::abline(h = c(0, 1), lty = 3, lwd = 0.6)
+        for (channel in unique(curves$curve)) {
+          part <- curves[curves$curve == channel, , drop = FALSE]
+          group <- part$group[[1L]]
+          graphics::lines(part$rank, part$cumulative, col = palette_cols[[group]],
+                          lty = line_types[[group]], lwd = 0.6)
+        }
+        graphics::mtext("Cumulative abundance", side = 2, line = 2.6, las = 0, cex = 0.9)
+        graphics::mtext("Proteins ranked high to low", side = 1, line = 2.2, cex = 0.9)
+        graphics::legend("center", legend = groups, col = palette_cols,
+                         lty = line_types, lwd = 1.4, bty = "n")
+        return(invisible(NULL))
+      }
       x_upper <- base::max(10000, base::ceiling(x_max / 2000) * 2000)
       graphics::par(mar = c(4.5, 4.5, 1.2, 1.5), las = 1, bty = "o")
 
@@ -2055,14 +2092,7 @@ overview_server <- function(id, shared_state) {
 
       has_type <- "type" %in% base::colnames(curves)
       has_curve <- "curve" %in% base::colnames(curves)
-      if ("type" %in% names(curves) && any(curves$type == "precursor")) {
-    for (cid in base::unique(base::as.character(curves$curve))) {
-      sub_df <- curves[curves$curve == cid, , drop = FALSE]
-      sub_df <- sub_df[base::order(sub_df$rank), , drop = FALSE]
-      grp <- base::as.character(sub_df$group[1L])
-      graphics::lines(sub_df$rank, sub_df$cumulative, col = (if (!base::is.na(grp) && grp %in% base::names(palette_cols)) palette_cols[[grp]] else col1), lty = (if (!base::is.na(grp) && grp %in% base::names(line_types)) line_types[[grp]] else 1L), lwd = 1.4)
-    }
-  } else if (has_type) {
+      if (has_type) {
         mean_df <- curves[curves$type == "mean", , drop = FALSE]
         has_mean <- base::nrow(mean_df) > 0L
         sample_df <- curves[curves$type == "sample", , drop = FALSE]
@@ -2136,6 +2166,11 @@ overview_server <- function(id, shared_state) {
     }
 
     compute_cum_abundance_curves <- function(show_warning = FALSE) { base::tryCatch({
+      rv$cum_error <- NULL
+      if (paper_source()) {
+        rv$cum_curves <- paper_curves()
+        return(invisible(NULL))
+      }
       mat <- NULL
       ds <- base::tryCatch(shared_state$dataset, error = function(e) NULL); nc_corr <- base::tryCatch(if (base::isS4(ds)) methods::slot(ds, "analysis_results")$noise_correction$corrected else ds$analysis_results$noise_correction$corrected, error = function(e) NULL); expr_mat <- base::tryCatch(if (base::isS4(ds)) methods::slot(ds, "expression_data") else ds$expression_data, error = function(e) NULL); if (!base::is.null(nc_corr)) {
         mat <- base::as.matrix(nc_corr)
@@ -2157,52 +2192,7 @@ overview_server <- function(id, shared_state) {
         }
       }
 
-      source_mode <- if (base::is.null(input$cum_source) || !base::length(input$cum_source)) "precursor" else input$cum_source
-    if (base::identical(source_mode, "precursor")) {
-      p_file <- base::tryCatch(
-        ProtVisDatabase::protvis_database_path(
-          "extdata", "studies", "B73_Y12", "Figure4D_precursor_intensity.csv",
-          must_work = FALSE
-        ),
-        error = function(e) ""
-      )
-      active_cols <- if (!base::is.null(mat) && base::ncol(mat) > 0L) base::colnames(mat) else base::character(0)
-      use_precursor <- base::nzchar(p_file) && base::file.exists(p_file) &&
-        (base::length(active_cols) > 0L &&
-          (base::any(base::grepl("B73", active_cols)) && base::any(base::grepl("Y12", active_cols))))
-      if (base::isTRUE(use_precursor)) {
-        pg <- base::tryCatch(utils::read.csv(p_file, stringsAsFactors = FALSE, check.names = FALSE), error = function(e) NULL)
-        channels <- c(
-          "Intensity_B73_TMT1", "Intensity_B73_TMT2", "Intensity_B73_TMT3",
-          "Intensity_Y12_TMT1", "Intensity_Y12_TMT2", "Intensity_Y12_TMT3"
-        )
-        channels <- if (!base::is.null(pg)) channels[channels %in% base::names(pg)] else base::character(0)
-        if (base::length(channels) > 0L) {
-          curve_list <- base::lapply(channels, function(cn) {
-            vals <- base::as.numeric(pg[[cn]])
-            v <- base::sort(vals[base::is.finite(vals) & vals > 0], decreasing = TRUE)
-            if (base::length(v) == 0L) return(NULL)
-            base::data.frame(
-              rank = base::seq_along(v),
-              cumulative = base::cumsum(v) / base::sum(v),
-              group = if (base::grepl("B73", cn)) "B73" else "Y12",
-              curve = base::sub("^Intensity_", "", cn),
-              type = "precursor",
-              stringsAsFactors = FALSE
-            )
-          })
-          curve_list <- base::Filter(base::Negate(base::is.null), curve_list)
-          if (base::length(curve_list) > 0L) {
-            res_df <- base::do.call(base::rbind, curve_list)
-            base::rownames(res_df) <- NULL
-            rv$cum_curves <- res_df
-            return(base::invisible(res_df))
-          }
-        }
-      }
-    }
-
-    if (base::is.null(mat) || base::ncol(mat) == 0L || base::nrow(mat) == 0L) {
+      if (base::is.null(mat) || base::ncol(mat) == 0L || base::nrow(mat) == 0L) {
         rv$cum_curves <- NULL
         if (base::isTRUE(show_warning)) {
           shiny::showNotification(
@@ -2338,6 +2328,7 @@ overview_server <- function(id, shared_state) {
       rv$cum_curves <- curves
       }, error = function(e) {
         rv$cum_curves <- NULL
+        rv$cum_error <- conditionMessage(e)
         if (base::isTRUE(show_warning)) shiny::showNotification(
           base::paste("Cumulative abundance error:", base::conditionMessage(e)), type = "warning"
         )
@@ -2350,8 +2341,8 @@ overview_server <- function(id, shared_state) {
     })
 
     shiny::observe({
-      input$cum_source
-    input$cum_mode
+      paper_source()
+      input$cum_mode
       ds_obs <- base::tryCatch(shared_state$dataset, error = function(e) NULL); nc_obs <- base::tryCatch(if (base::isS4(ds_obs)) methods::slot(ds_obs, "analysis_results")$noise_correction$corrected else ds_obs$analysis_results$noise_correction$corrected, error = function(e) NULL)
       expr_obs <- base::tryCatch(if (base::isS4(ds_obs)) methods::slot(ds_obs, "expression_data") else ds_obs$expression_data, error = function(e) NULL)
       rv$transformed_matrix
@@ -2364,7 +2355,7 @@ overview_server <- function(id, shared_state) {
       shiny::validate(
         shiny::need(
           !base::is.null(rv$cum_curves) && base::nrow(rv$cum_curves) > 0L,
-          "Click Run Cumulative Abundance to display the plot."
+          rv$cum_error %||% "Click Run Cumulative Abundance to display the plot."
         )
       )
       draw_cum_abundance_plot(
@@ -2394,4 +2385,24 @@ overview_server <- function(id, shared_state) {
       }
     )
   })
+}
+
+# Figure 4D uses six raw MS1 channels, independently ranked before accumulation.
+.pv_figure4d_curves <- function(path = ProtVisDatabase::protvis_database_path(
+    "extdata", "studies", "B73_Y12", "Figure4D_precursor_intensity.csv",
+    must_work = FALSE)) {
+  # Accept both CRLF and LF checkouts of the verified study file.
+  if (!file.exists(path) || !tools::md5sum(path) %in%
+      c("0b812c95d4a539adf08f110c58684376", "e1a619fcd0ef3cd2fb0969411df7c149")) {
+    stop("Figure 4D MS1 data missing or changed. Reinstall ProtVisDatabase >= 0.1.7 or select Active expression matrix.", call. = FALSE)
+  }
+  raw <- utils::read.csv(path, check.names = FALSE, stringsAsFactors = FALSE)
+  channels <- paste0(rep(c("B73", "Y12"), each = 3), "_TMT", rep(1:3, 2))
+  do.call(rbind, lapply(channels, function(channel) {
+    values <- raw[[paste0("Intensity_", channel)]]
+    v <- sort(values[is.finite(values) & values > 0], decreasing = TRUE)
+    data.frame(rank = seq_along(v), cumulative = cumsum(v) / sum(v),
+               group = sub("_.*", "", channel), curve = channel,
+               type = "precursor", stringsAsFactors = FALSE)
+  }))
 }
