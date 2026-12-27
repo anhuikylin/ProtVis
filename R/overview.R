@@ -30,19 +30,19 @@ overview_ui <- function(id) {
             colourpicker::colourInput(
               ns("cor_high_color"),
               "High Color",
-              value = "purple"
+              value = "#E19782"
             ),
             colourpicker::colourInput(
               ns("cor_mid_color"),
-              "middle Color",
-              value = "black"
+              "Middle Color",
+              value = "#FFFFFF"
             ),
             colourpicker::colourInput(
               ns("cor_low_color"),
               "Low Color",
-              value = "yellow"
+              value = "#80B8CF"
             ),
-            shiny::numericInput(ns("cor_color_min"), "Set Min Value", value = -1, step = 0.1),
+            shiny::numericInput(ns("cor_color_min"), "Set Min Value", value = -0.5, step = 0.1),
             shiny::numericInput(ns("cor_color_max"), "Set Max Value", value = 1, step = 0.1),
             shiny::checkboxInput(ns("cor_cluster_rows"), "Cluster rows", TRUE),
             shiny::checkboxInput(ns("cor_cluster_columns"), "Cluster columns", TRUE),
@@ -87,17 +87,17 @@ overview_ui <- function(id) {
             colourpicker::colourInput(
               ns("exp_high_color"),
               "High Color",
-              value = "purple"
+              value = "#E19782"
             ),
             colourpicker::colourInput(
               ns("exp_mid_color"),
-              "middle Color",
-              value = "black"
+              "Middle Color",
+              value = "#FFFFFF"
             ),
             colourpicker::colourInput(
               ns("exp_low_color"),
               "Low Color",
-              value = "yellow"
+              value = "#80B8CF"
             ),
             shiny::numericInput(ns("exp_color_min"), "Set Min Value", value = -1, step = 0.1),
             shiny::numericInput(ns("exp_color_max"), "Set Max Value", value = 1, step = 0.1),
@@ -412,6 +412,52 @@ overview_ui <- function(id) {
               ns("qc_cv_download_pdf"),
               "Download PDF"
             )
+          ),
+          bslib::accordion_panel(
+            title = "Cumulative protein abundance",
+            icon = bsicons::bs_icon("graph-up-arrow"),
+            shiny::selectInput(
+              ns("cum_mode"),
+              "Curve mode",
+              choices = c(
+                "By accession (mean)" = "accession",
+                "By sample" = "sample"
+              ),
+              selected = "accession"
+            ),
+            colourpicker::colourInput(
+              ns("cum_col_1"),
+              "Group 1 color",
+              value = "#D55740"
+            ),
+            colourpicker::colourInput(
+              ns("cum_col_2"),
+              "Group 2 color",
+              value = "#455C91"
+            ),
+            shiny::numericInput(
+              ns("cum_plot_width"),
+              "Download Plot Width (inches)",
+              value = 8,
+              min = 1,
+              max = 40
+            ),
+            shiny::numericInput(
+              ns("cum_plot_height"),
+              "Download Plot Height (inches)",
+              value = 5.5,
+              min = 1,
+              max = 40
+            ),
+            shiny::actionButton(
+              ns("run_cum_abundance"),
+              "Run Cumulative Abundance",
+              class = "btn-primary pv-run-button"
+            ),
+            shiny::downloadButton(
+              ns("cum_download_pdf"),
+              "Download PDF"
+            )
           )
 
         )
@@ -451,13 +497,20 @@ overview_ui <- function(id) {
         ),
         shiny::div(style = "height: 1rem;"),
         bslib::layout_column_wrap(
-          width = 1,
+          width = 1/2,
           gap = "1rem",
           bslib::card(
             height = "440px",
             bslib::card_header("Protein coefficient of variation"),
             bslib::card_body(
               shiny::plotOutput(ns("qc_cv_plot"), height = "350px")
+            )
+          ),
+          bslib::card(
+            height = "440px",
+            bslib::card_header("Cumulative protein abundance"),
+            bslib::card_body(
+              shiny::plotOutput(ns("cum_abundance_plot"), height = "350px")
             )
           )
         )
@@ -539,7 +592,8 @@ overview_server <- function(id, shared_state) {
       cor_results = NULL,
       exp_results = NULL,
       qc_density_result = NULL,
-      qc_cv_result = NULL
+      qc_cv_result = NULL,
+      cum_curves = NULL
     )
 
     shiny::observeEvent(input$load_data, {
@@ -596,6 +650,7 @@ overview_server <- function(id, shared_state) {
         rv$exp_results <- NULL
         rv$qc_density_result <- NULL
         rv$qc_cv_result <- NULL
+        rv$cum_curves <- NULL
         imputed_mat <- NULL; if (!base::is.null(step5)) { imputed_mat <- base::as.matrix(step5$expression_data); storage.mode(imputed_mat) <- "numeric"; rn_imp <- rownames(imputed_mat); if (!base::is.null(rn_imp) && any(startsWith(rn_imp, "REV__"))) imputed_mat <- imputed_mat[!startsWith(rn_imp, "REV__"), , drop = FALSE] }; rv$imputed_matrix <- imputed_mat; rv$imputed_correlation <- if (!base::is.null(step5) && !base::is.null(step5$analysis_results$imputation$correlation)) step5$analysis_results$imputation$correlation else if (inherits(shared_state$dataset, "ProtVis_dataset")) shared_state$dataset$analysis_results$imputation$correlation else NULL; rv$load_success <- TRUE
         shiny::showNotification(notice, type = "message")
       }, error = function(e) {
@@ -610,6 +665,7 @@ overview_server <- function(id, shared_state) {
         rv$exp_results <- NULL
         rv$qc_density_result <- NULL
         rv$qc_cv_result <- NULL
+        rv$cum_curves <- NULL
       })
     })
 
@@ -902,7 +958,7 @@ overview_server <- function(id, shared_state) {
 
       tryCatch({
         if (.pf_is_pub_corr(rv$cor_results)) {
-          .pf_corr(rv$cor_results, panel_label = "")
+          .pf_corr(rv$cor_results, panel_label = "", low_col = input$cor_low_color %||% "#80B8CF", mid_col = input$cor_mid_color %||% "#FFFFFF", high_col = input$cor_high_color %||% "#E19782", min_val = input$cor_color_min %||% -0.5, max_val = input$cor_color_max %||% 1.0, method_label = paste(input$cor_method %||% "Pearson", "r"))
           } else {
           ht <- cor_heatmap()
         shiny::req(!base::is.null(ht))
@@ -924,7 +980,7 @@ overview_server <- function(id, shared_state) {
         shiny::req(!base::is.null(rv$cor_results))
 
         if (.pf_is_pub_corr(rv$cor_results)) {
-          return(.pf_corr_pdf(file, rv$cor_results, panel_label = ""))
+          return(.pf_corr_pdf(file, rv$cor_results, panel_label = "", low_col = input$cor_low_color %||% "#80B8CF", mid_col = input$cor_mid_color %||% "#FFFFFF", high_col = input$cor_high_color %||% "#E19782", min_val = input$cor_color_min %||% -0.5, max_val = input$cor_color_max %||% 1.0, method_label = paste(input$cor_method %||% "Pearson", "r"), width = input$cor_plot_width, height = input$cor_plot_height))
           }
         grDevices::pdf(
           file,
@@ -1939,6 +1995,227 @@ overview_server <- function(id, shared_state) {
         mat <- qc_matrix()
         out <- base::data.frame(ID = base::rownames(mat), mat, check.names = FALSE)
         utils::write.csv(out, file, row.names = FALSE)
+      }
+    )
+
+    draw_cum_abundance_plot <- function(curves, col1 = "#D55740", col2 = "#455C91") {
+      shiny::req(!base::is.null(curves), base::nrow(curves) > 0L)
+      groups <- base::unique(base::as.character(curves$group))
+      n_grp <- base::length(groups)
+      if (n_grp == 1L) {
+        palette_cols <- col1
+        line_types <- 1L
+      } else if (n_grp == 2L) {
+        palette_cols <- c(col1, col2)
+        line_types <- c(1L, 2L)
+      } else {
+        extra_cols <- grDevices::hcl.colors(n_grp - 2L, "Dark 2")
+        palette_cols <- c(col1, col2, extra_cols)
+        line_types <- base::rep_len(c(1L, 2L), n_grp)
+      }
+      base::names(palette_cols) <- groups
+      base::names(line_types) <- groups
+
+      x_max <- base::max(curves$rank, na.rm = TRUE)
+      old_par <- graphics::par(no.readonly = TRUE)
+      base::on.exit(graphics::par(old_par), add = TRUE)
+      graphics::par(mar = c(4.5, 4.5, 2.5, 1.5), las = 1, bty = "l")
+
+      graphics::plot(
+        NA,
+        xlim = c(1, x_max),
+        ylim = c(0, 1),
+        xlab = "Proteins ranked high to low",
+        ylab = "Cumulative abundance",
+        main = "Cumulative protein abundance",
+        yaxt = "n"
+      )
+      graphics::axis(2, at = base::seq(0, 1, by = 0.2), labels = base::sprintf("%.1f", base::seq(0, 1, by = 0.2)))
+      graphics::abline(h = c(0, 1), lty = 2L, col = "grey60")
+
+      has_curve <- "curve" %in% base::colnames(curves)
+      if (has_curve) {
+        curve_ids <- base::unique(base::as.character(curves$curve))
+        for (cid in curve_ids) {
+          sub_df <- curves[curves$curve == cid, , drop = FALSE]
+          sub_df <- sub_df[base::order(sub_df$rank), , drop = FALSE]
+          grp <- base::as.character(sub_df$group[1L])
+          graphics::lines(
+            sub_df$rank,
+            sub_df$cumulative,
+            col = grDevices::adjustcolor(palette_cols[[grp]], alpha.f = 0.7),
+            lty = line_types[[grp]],
+            lwd = 1.5
+          )
+        }
+      } else {
+        for (grp in groups) {
+          sub_df <- curves[curves$group == grp, , drop = FALSE]
+          sub_df <- sub_df[base::order(sub_df$rank), , drop = FALSE]
+          graphics::lines(
+            sub_df$rank,
+            sub_df$cumulative,
+            col = palette_cols[[grp]],
+            lty = line_types[[grp]],
+            lwd = 2.5
+          )
+        }
+      }
+
+      graphics::legend(
+        "bottomright",
+        legend = groups,
+        col = base::unname(palette_cols[groups]),
+        lty = base::unname(line_types[groups]),
+        lwd = 2,
+        bty = "n",
+        inset = c(0.05, 0.15)
+      )
+    }
+
+    shiny::observeEvent(input$run_cum_abundance, {
+      mat <- NULL
+      if (!base::is.null(shared_state$dataset$analysis_results$noise_correction$corrected)) {
+        mat <- base::as.matrix(shared_state$dataset$analysis_results$noise_correction$corrected)
+      } else if (!base::is.null(rv$transformed_matrix)) {
+        mat <- base::as.matrix(rv$transformed_matrix)
+        storage.mode(mat) <- "numeric"
+        finite_vals <- mat[base::is.finite(mat)]
+        if (base::length(finite_vals) > 0L && base::max(finite_vals) <= 100) {
+          mat <- 2^mat
+        }
+      } else if (!base::is.null(rv$normalized_matrix)) {
+        mat <- base::as.matrix(rv$normalized_matrix)
+        storage.mode(mat) <- "numeric"
+        finite_vals <- mat[base::is.finite(mat)]
+        if (base::length(finite_vals) > 0L && base::max(finite_vals) <= 100) {
+          mat <- 2^mat
+        }
+      }
+
+      if (base::is.null(mat) || base::ncol(mat) == 0L || base::nrow(mat) == 0L) {
+        rv$cum_curves <- NULL
+        shiny::showNotification(
+          "No abundance matrix available. Please load data first.",
+          type = "warning"
+        )
+        return()
+      }
+
+      storage.mode(mat) <- "numeric"
+      rn <- base::rownames(mat)
+      if (!base::is.null(rn) && base::any(base::startsWith(rn, "REV__"))) {
+        mat <- mat[!base::startsWith(rn, "REV__"), , drop = FALSE]
+      }
+
+      sample_names <- base::colnames(mat)
+      if (base::is.null(sample_names)) {
+        sample_names <- base::paste0("Sample_", base::seq_len(base::ncol(mat)))
+        base::colnames(mat) <- sample_names
+      }
+
+      sample_groups <- base::rep("All", base::length(sample_names))
+      if (!base::is.null(rv$sample_info) && base::is.data.frame(rv$sample_info)) {
+        si <- rv$sample_info
+        grp_col <- if ("genotype" %in% base::colnames(si)) {
+          "genotype"
+        } else if ("group" %in% base::colnames(si)) {
+          "group"
+        } else {
+          NULL
+        }
+        if (!base::is.null(grp_col)) {
+          if (!base::is.null(base::rownames(si)) && base::all(sample_names %in% base::rownames(si))) {
+            sample_groups <- base::as.character(si[sample_names, grp_col])
+          } else if ("sample" %in% base::colnames(si) && base::all(sample_names %in% si$sample)) {
+            idx <- base::match(sample_names, si$sample)
+            sample_groups <- base::as.character(si[[grp_col]][idx])
+          } else if (base::nrow(si) == base::length(sample_names)) {
+            sample_groups <- base::as.character(si[[grp_col]])
+          }
+        }
+      }
+      sample_groups[base::is.na(sample_groups) | sample_groups == ""] <- "All"
+
+      mode <- input$cum_mode %||% "accession"
+      curve_list <- list()
+
+      if (base::identical(mode, "sample")) {
+        for (j in base::seq_len(base::ncol(mat))) {
+          v <- mat[, j]
+          v <- v[base::is.finite(v) & !base::is.na(v) & v > 0]
+          if (base::length(v) == 0L) next
+          v <- base::sort(v, decreasing = TRUE)
+          curve_list[[base::length(curve_list) + 1L]] <- base::data.frame(
+            group = sample_groups[j],
+            curve = sample_names[j],
+            rank = base::seq_along(v),
+            cumulative = base::cumsum(v) / base::sum(v),
+            stringsAsFactors = FALSE
+          )
+        }
+      } else {
+        groups <- base::unique(sample_groups)
+        for (grp in groups) {
+          cols <- base::which(sample_groups == grp)
+          sub_mat <- mat[, cols, drop = FALSE]
+          v <- base::rowMeans(sub_mat, na.rm = TRUE)
+          v <- v[base::is.finite(v) & !base::is.na(v) & v > 0]
+          if (base::length(v) == 0L) next
+          v <- base::sort(v, decreasing = TRUE)
+          curve_list[[base::length(curve_list) + 1L]] <- base::data.frame(
+            group = grp,
+            rank = base::seq_along(v),
+            cumulative = base::cumsum(v) / base::sum(v),
+            stringsAsFactors = FALSE
+          )
+        }
+      }
+
+      if (base::length(curve_list) == 0L) {
+        rv$cum_curves <- NULL
+        shiny::showNotification(
+          "No positive abundance values available for cumulative curves.",
+          type = "warning"
+        )
+        return()
+      }
+
+      rv$cum_curves <- base::do.call(base::rbind, curve_list)
+      base::rownames(rv$cum_curves) <- NULL
+    })
+
+    output$cum_abundance_plot <- shiny::renderPlot({
+      shiny::validate(
+        shiny::need(
+          !base::is.null(rv$cum_curves) && base::nrow(rv$cum_curves) > 0L,
+          "Click Run Cumulative Abundance to display the plot."
+        )
+      )
+      draw_cum_abundance_plot(
+        rv$cum_curves,
+        col1 = input$cum_col_1 %||% "#D55740",
+        col2 = input$cum_col_2 %||% "#455C91"
+      )
+    })
+
+    output$cum_download_pdf <- shiny::downloadHandler(
+      filename = function() {
+        base::paste0("cumulative_protein_abundance_", base::Sys.Date(), ".pdf")
+      },
+      content = function(file) {
+        shiny::req(!base::is.null(rv$cum_curves), base::nrow(rv$cum_curves) > 0L)
+        grDevices::pdf(
+          file,
+          width = input$cum_plot_width %||% 8,
+          height = input$cum_plot_height %||% 5.5
+        )
+        draw_cum_abundance_plot(
+          rv$cum_curves,
+          col1 = input$cum_col_1 %||% "#D55740",
+          col2 = input$cum_col_2 %||% "#455C91"
+        )
+        grDevices::dev.off()
       }
     )
   })

@@ -370,16 +370,16 @@
   m[ids, ids, drop = FALSE]
 }
 
-.pf_corr_colors <- function(r) {
-  # The paper scale saturates below -0.5. Never truncate the exported values.
-  ramp <- grDevices::colorRamp(c("#80B8CF","#B2DAE8","#FFFFFF","#FCE6D9",
-                                 "#F6CBBA","#E19782"))
-  rgb <- ramp(stats::approx(c(-.5,-.25,0,.375,.625,1),seq(0,1,length.out=6),
-                             xout=as.vector(r),rule=2)$y)
+.pf_corr_colors <- function(r, low_col = "#80B8CF", mid_col = "#FFFFFF", high_col = "#E19782", min_val = -0.5, max_val = 1.0) {
+  if (!is.finite(min_val) || !is.finite(max_val) || min_val >= max_val) { min_val <- -0.5; max_val <- 1.0 }
+  use_pub <- identical(toupper(low_col), "#80B8CF") && identical(toupper(mid_col), "#FFFFFF") && identical(toupper(high_col), "#E19782") && isTRUE(all.equal(min_val, -0.5)) && isTRUE(all.equal(max_val, 1.0))
+                                 if (use_pub) {
+  ramp <- grDevices::colorRamp(c("#80B8CF", "#B2DAE8", "#FFFFFF", "#FCE6D9", "#F6CBBA", "#E19782")); rgb <- ramp(stats::approx(c(-0.5, -0.25, 0, 0.375, 0.625, 1), seq(0, 1, length.out = 6), xout = as.vector(r), rule = 2)$y)
+                             } else { mid_val <- if (min_val < 0 && max_val > 0) 0 else (min_val + max_val) / 2; ramp <- grDevices::colorRamp(c(low_col, mid_col, high_col)); rgb <- ramp(stats::approx(c(min_val, mid_val, max_val), c(0, 0.5, 1), xout = as.vector(r), rule = 2)$y) }
   grDevices::rgb(rgb, maxColorValue=255)
 }
 
-.pf_corr <- function(m, panel_label = "J") {
+.pf_corr <- function(m, panel_label = "J", low_col = "#80B8CF", mid_col = "#FFFFFF", high_col = "#E19782", min_val = -0.5, max_val = 1.0, method_label = "Pearson r") {
   m <- .pf_corr_order(m)
   if (any(!is.finite(m))) stop("Figure 4J requires finite Pearson coefficients.")
   old <- graphics::par(mar=rep(0,4), xaxs="i", yaxs="i", lend="butt", ljoin="mitre")
@@ -397,7 +397,7 @@
   ys <- seq(105,576,length.out=31)
   i <- row(m)
   j <- col(m)
-  graphics::rect(xs[j],ys[i],xs[j+1],ys[i+1],col=.pf_corr_colors(m),border=NA)
+  graphics::rect(xs[j],ys[i],xs[j+1],ys[i+1],col=.pf_corr_colors(m, low_col = low_col, mid_col = mid_col, high_col = high_col, min_val = min_val, max_val = max_val),border=NA)
   cuts <- seq(3,27,3)
   widths <- ifelse(cuts %in% c(9,15,24),8,3)
   line(xs[cuts+1],105,xs[cuts+1],576,"white",widths)
@@ -413,21 +413,21 @@
   line(c(104,428),628,c(405,728),628,accent,5)
   label(c(255,578),658,c("B73","Y12"))
   if (nzchar(panel_label)) label(38,48,panel_label,TRUE,40)
-  label(159,79,"Pearson r")
+  label(159,79,method_label)
   key <- seq(268,717,length.out=257)
   graphics::rect(key[-257],69,key[-1]+.1,91,border=NA,
-                 col=.pf_corr_colors(seq(-.5,1,length.out=256)))
+                 col=.pf_corr_colors(seq(min_val,max_val,length.out=256), low_col = low_col, mid_col = mid_col, high_col = high_col, min_val = min_val, max_val = max_val))
   graphics::rect(268,69,717,91,border="#475569",lwd=3*scale*96)
   at <- seq(268,717,length.out=4)
   line(at,61,at,69)
-  label(at,40,c("-0.5","0.0","0.5","1.0"))
+  label(at,40,sprintf("%.1f", seq(min_val, max_val, length.out = 4)))
 }
 
-.pf_corr_pdf <- function(path, m, panel_label = "J") {
-  grDevices::pdf(path,width=66/25.4,height=66/25.4*680/772,
+.pf_corr_pdf <- function(path, m, panel_label = "J", low_col = "#80B8CF", mid_col = "#FFFFFF", high_col = "#E19782", min_val = -0.5, max_val = 1.0, method_label = "Pearson r", width = NULL, height = NULL) {
+  w <- if (!is.null(width) && is.finite(width) && width > 0) width else 66/25.4; h <- if (!is.null(height) && is.finite(height) && height > 0) height else 66/25.4*680/772; grDevices::pdf(path,width=w,height=h,
                  pointsize=7,useDingbats=FALSE,title="Fig4J_Pearson")
   on.exit(grDevices::dev.off())
-  .pf_corr(m, panel_label = panel_label)
+  .pf_corr(m, panel_label = panel_label, low_col = low_col, mid_col = mid_col, high_col = high_col, min_val = min_val, max_val = max_val, method_label = method_label)
 }
 .pf_is_pub_corr <- function(m) {
   if (!is.matrix(m) || any(!is.finite(m))) return(FALSE)
