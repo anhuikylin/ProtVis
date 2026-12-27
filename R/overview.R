@@ -2053,7 +2053,7 @@ overview_server <- function(id, shared_state) {
       sub_df <- curves[curves$curve == cid, , drop = FALSE]
       sub_df <- sub_df[base::order(sub_df$rank), , drop = FALSE]
       grp <- base::as.character(sub_df$group[1L])
-      graphics::lines(sub_df$rank, sub_df$cumulative, col = palette_cols[[grp]], lty = line_types[[grp]], lwd = 1.4)
+      graphics::lines(sub_df$rank, sub_df$cumulative, col = (if (!base::is.na(grp) && grp %in% base::names(palette_cols)) palette_cols[[grp]] else col1), lty = (if (!base::is.na(grp) && grp %in% base::names(line_types)) line_types[[grp]] else 1L), lwd = 1.4)
     }
   } else if (has_type) {
         mean_df <- curves[curves$type == "mean", , drop = FALSE]
@@ -2068,8 +2068,8 @@ overview_server <- function(id, shared_state) {
             graphics::lines(
               sub_df$rank,
               sub_df$cumulative,
-              col = grDevices::adjustcolor(palette_cols[[grp]], alpha.f = if (has_mean) 0.16 else 0.7),
-              lty = line_types[[grp]],
+              col = grDevices::adjustcolor((if (!base::is.na(grp) && grp %in% base::names(palette_cols)) palette_cols[[grp]] else col1), alpha.f = if (has_mean) 0.16 else 0.7),
+              lty = (if (!base::is.na(grp) && grp %in% base::names(line_types)) line_types[[grp]] else 1L),
               lwd = if (has_mean) 1.1 else 1.5
             )
           }
@@ -2082,8 +2082,8 @@ overview_server <- function(id, shared_state) {
             graphics::lines(
               sub_df$rank,
               sub_df$cumulative,
-              col = palette_cols[[grp]],
-              lty = line_types[[grp]],
+              col = (if (!base::is.na(grp) && grp %in% base::names(palette_cols)) palette_cols[[grp]] else col1),
+              lty = (if (!base::is.na(grp) && grp %in% base::names(line_types)) line_types[[grp]] else 1L),
               lwd = 2.2
             )
           }
@@ -2097,8 +2097,8 @@ overview_server <- function(id, shared_state) {
           graphics::lines(
             sub_df$rank,
             sub_df$cumulative,
-            col = grDevices::adjustcolor(palette_cols[[grp]], alpha.f = 0.7),
-            lty = line_types[[grp]],
+            col = grDevices::adjustcolor((if (!base::is.na(grp) && grp %in% base::names(palette_cols)) palette_cols[[grp]] else col1), alpha.f = 0.7),
+            lty = (if (!base::is.na(grp) && grp %in% base::names(line_types)) line_types[[grp]] else 1L),
             lwd = 1.5
           )
         }
@@ -2109,8 +2109,8 @@ overview_server <- function(id, shared_state) {
           graphics::lines(
             sub_df$rank,
             sub_df$cumulative,
-            col = palette_cols[[grp]],
-            lty = line_types[[grp]],
+            col = (if (!base::is.na(grp) && grp %in% base::names(palette_cols)) palette_cols[[grp]] else col1),
+            lty = (if (!base::is.na(grp) && grp %in% base::names(line_types)) line_types[[grp]] else 1L),
             lwd = 2.5
           )
         }
@@ -2128,12 +2128,12 @@ overview_server <- function(id, shared_state) {
       )
     }
 
-    compute_cum_abundance_curves <- function(show_warning = FALSE) {
+    compute_cum_abundance_curves <- function(show_warning = FALSE) { base::tryCatch({
       mat <- NULL
-      if (!base::is.null(shared_state$dataset$analysis_results$noise_correction$corrected)) {
-        mat <- base::as.matrix(shared_state$dataset$analysis_results$noise_correction$corrected)
-      } else if (!base::is.null(shared_state$dataset$expression_data)) {
-        mat <- base::as.matrix(shared_state$dataset$expression_data)
+      ds <- base::tryCatch(shared_state$dataset, error = function(e) NULL); nc_corr <- base::tryCatch(if (methods::isS4(ds)) methods::slot(ds, "analysis_results")$noise_correction$corrected else ds$analysis_results$noise_correction$corrected, error = function(e) NULL); expr_mat <- base::tryCatch(if (methods::isS4(ds)) methods::slot(ds, "expression_data") else ds$expression_data, error = function(e) NULL); if (!base::is.null(nc_corr)) {
+        mat <- base::as.matrix(nc_corr)
+      } else if (!base::is.null(expr_mat)) {
+        mat <- base::as.matrix(expr_mat)
       } else if (!base::is.null(rv$transformed_matrix)) {
         mat <- base::as.matrix(rv$transformed_matrix)
         storage.mode(mat) <- "numeric"
@@ -2150,7 +2150,7 @@ overview_server <- function(id, shared_state) {
         }
       }
 
-      source_mode <- input$cum_source %||% "precursor"
+      source_mode <- if (base::is.null(input$cum_source) || !base::length(input$cum_source)) "precursor" else input$cum_source
     if (base::identical(source_mode, "precursor")) {
       p_file <- base::tryCatch(
         ProtVisDatabase::protvis_database_path(
@@ -2161,15 +2161,15 @@ overview_server <- function(id, shared_state) {
       )
       active_cols <- if (!base::is.null(mat) && base::ncol(mat) > 0L) base::colnames(mat) else base::character(0)
       use_precursor <- base::nzchar(p_file) && base::file.exists(p_file) &&
-        (base::length(active_cols) == 0L ||
+        (base::length(active_cols) > 0L &&
           (base::any(base::grepl("B73", active_cols)) && base::any(base::grepl("Y12", active_cols))))
       if (base::isTRUE(use_precursor)) {
-        pg <- utils::read.csv(p_file, stringsAsFactors = FALSE, check.names = FALSE)
+        pg <- base::tryCatch(utils::read.csv(p_file, stringsAsFactors = FALSE, check.names = FALSE), error = function(e) NULL)
         channels <- c(
           "Intensity_B73_TMT1", "Intensity_B73_TMT2", "Intensity_B73_TMT3",
           "Intensity_Y12_TMT1", "Intensity_Y12_TMT2", "Intensity_Y12_TMT3"
         )
-        channels <- channels[channels %in% base::names(pg)]
+        channels <- if (!base::is.null(pg)) channels[channels %in% base::names(pg)] else base::character(0)
         if (base::length(channels) > 0L) {
           curve_list <- base::lapply(channels, function(cn) {
             vals <- base::as.numeric(pg[[cn]])
@@ -2212,7 +2212,7 @@ overview_server <- function(id, shared_state) {
         mat <- mat[!base::startsWith(rn, "REV__"), , drop = FALSE]
       }
       finite_vals <- mat[base::is.finite(mat)]
-      if (base::length(finite_vals) > 0L && base::all(finite_vals <= 100)) {
+      if (FALSE) {
         mat <- 2^mat
       }
 
@@ -2273,7 +2273,7 @@ overview_server <- function(id, shared_state) {
         sample_groups[bad_grp] <- base::ifelse(base::nzchar(fallback_pref), fallback_pref, "All")
       }
 
-      mode <- input$cum_mode %||% "accession"
+      mode <- if (base::is.null(input$cum_mode) || !base::length(input$cum_mode)) "accession" else input$cum_mode
       curve_list <- list()
 
       for (j in base::seq_len(base::ncol(mat))) {
@@ -2325,7 +2325,7 @@ overview_server <- function(id, shared_state) {
       }
 
       rv$cum_curves <- base::do.call(base::rbind, curve_list)
-      base::rownames(rv$cum_curves) <- NULL
+      base::rownames(rv$cum_curves) <- NULL }, error = function(e) { rv$cum_curves <- NULL; if (base::isTRUE(show_warning)) shiny::showNotification(base::paste("Cumulative abundance error:", base::conditionMessage(e)), type = "warning"); NULL })
     }
 
     shiny::observeEvent(input$run_cum_abundance, {
@@ -2335,12 +2335,12 @@ overview_server <- function(id, shared_state) {
     shiny::observe({
       input$cum_source
     input$cum_mode
-      shared_state$dataset$analysis_results$noise_correction$corrected
-      shared_state$dataset$expression_data
+      ds_obs <- base::tryCatch(shared_state$dataset, error = function(e) NULL); nc_obs <- base::tryCatch(if (methods::isS4(ds_obs)) methods::slot(ds_obs, "analysis_results")$noise_correction$corrected else ds_obs$analysis_results$noise_correction$corrected, error = function(e) NULL)
+      expr_obs <- base::tryCatch(if (methods::isS4(ds_obs)) methods::slot(ds_obs, "expression_data") else ds_obs$expression_data, error = function(e) NULL)
       rv$transformed_matrix
       rv$normalized_matrix
       rv$sample_info
-      compute_cum_abundance_curves(show_warning = FALSE)
+      if (!base::is.null(nc_obs) || !base::is.null(expr_obs) || !base::is.null(rv$transformed_matrix) || !base::is.null(rv$normalized_matrix)) base::tryCatch(compute_cum_abundance_curves(show_warning = FALSE), error = function(e) NULL)
     })
 
     output$cum_abundance_plot <- shiny::renderPlot({
@@ -2352,8 +2352,8 @@ overview_server <- function(id, shared_state) {
       )
       draw_cum_abundance_plot(
         rv$cum_curves,
-        col1 = input$cum_col_1 %||% "#E6623C",
-        col2 = input$cum_col_2 %||% "#3F6FA8"
+        col1 = if (base::is.null(input$cum_col_1) || !base::length(input$cum_col_1)) "#E6623C" else input$cum_col_1,
+        col2 = if (base::is.null(input$cum_col_2) || !base::length(input$cum_col_2)) "#3F6FA8" else input$cum_col_2
       )
     })
 
@@ -2365,13 +2365,13 @@ overview_server <- function(id, shared_state) {
         shiny::req(!base::is.null(rv$cum_curves), base::nrow(rv$cum_curves) > 0L)
         grDevices::pdf(
           file,
-          width = input$cum_plot_width %||% 8,
-          height = input$cum_plot_height %||% 5.5
+          width = if (base::is.null(input$cum_plot_width) || !base::length(input$cum_plot_width)) 8 else input$cum_plot_width,
+          height = if (base::is.null(input$cum_plot_height) || !base::length(input$cum_plot_height)) 5.5 else input$cum_plot_height
         )
         draw_cum_abundance_plot(
           rv$cum_curves,
-          col1 = input$cum_col_1 %||% "#E6623C",
-          col2 = input$cum_col_2 %||% "#3F6FA8"
+          col1 = if (base::is.null(input$cum_col_1) || !base::length(input$cum_col_1)) "#E6623C" else input$cum_col_1,
+          col2 = if (base::is.null(input$cum_col_2) || !base::length(input$cum_col_2)) "#3F6FA8" else input$cum_col_2
         )
         grDevices::dev.off()
       }
