@@ -374,21 +374,21 @@ gsea_ui <- function(id) {
             choices = NULL
           ),
 
-          shiny::selectInput(
-            ns("archive_pathway"),
-            "Pathway",
-            choices = c(
-              "Phenylpropanoid biosynthesis" =
-                "Phenylpropanoid biosynthesis"
-            ),
-            selected = "Phenylpropanoid biosynthesis"
+          shiny::selectizeInput(
+            ns("archive_pathway"), "Pathway", multiple = TRUE,
+            choices = c("Phenylpropanoid biosynthesis" = "map00940"),
+            selected = "map00940",
+            options = list(plugins = list("remove_button"), closeAfterSelect = FALSE)
           ),
+          shiny::actionButton(ns("study_pairs"), "Select 6 study results"),
+          shiny::helpText("Three pathways × two Shoot stages. Load the paired DEP results first. Other pathways require matching DEP proteins."),
+          shiny::selectInput(ns("curve_key"), "View result", choices = NULL),
 
           shiny::selectInput(
             ns("archive_reproduction_source"),
             "Built-in data source",
             choices = c(
-              "Bundled workflow data (Root_VE)" =
+              "Built-in study and Root_VE data" =
                 "figure_archive",
               "Recalculate from loaded DEP result" =
                 "previous_dep"
@@ -404,10 +404,9 @@ gsea_ui <- function(id) {
               class = "alert alert-success py-2 small",
               shiny::tags$b("Built-in workflow data"),
               shiny::tags$br(),
-              "Root_VE uses the bundled KEGG-annotated comparison set: ",
-              "6,905 ranked proteins, 196 map00940 hits, and the B73−Y12 ",
-              "limma moderated t statistic. Other selected comparisons ",
-              "can still be recalculated from the loaded DEP results."
+              "Root_VE uses the archived curve only for map00940. ",
+              "The study Shoot comparisons use 50,000 permutations with the original DEP fits. ",
+              "Other combinations use the loaded DEP results."
             )
           ),
 
@@ -1183,6 +1182,50 @@ gsea_ui <- function(id) {
 }
 
 
+.protvis_gsea_catalog <- function() {
+  bg <- utils::read.delim(.protvis_data_file("backgrounds", "maize_teosinte",
+    "maize_teosinte_KEGG_background.tsv.xz"), quote = "", colClasses = "character")
+  bg$TERM <- paste0("map", bg$TERM)
+  sets <- .pv_pub_sets(.pv_study_paths()[3L])
+  modules <- sets[sets$term != "map00940", ]
+  bg <- rbind(bg, data.frame(TERM = modules$term, GENE = modules$protein,
+                              NAME = unname(.pf_terms[modules$term])))
+  labels <- bg[!duplicated(bg$TERM), ]
+  labels <- labels[order(labels$NAME), ]
+  ids <- unique(c(names(.pf_terms), labels$TERM))
+  choices <- stats::setNames(ids, paste0(labels$NAME[match(ids, labels$TERM)], " (", ids, ")"))
+  list(background = bg, choices = choices, sets = sets)
+}
+
+# Use the study engine only with the corresponding paired publication fits.
+.protvis_gsea_study_item <- function(dataset, stage, term, sets, draws = 50000L) {
+  dep <- dataset$analysis_results$differential_analysis
+  fit <- dep$fits[[stage]]
+  mat <- as.matrix(dataset$expression_data)
+  mat <- mat[rownames(mat) %in% fit$ID, dep$samples[[stage]], drop = FALSE]
+  z <- .pv_pub_gsea(fit, sets[sets$term == term, ], stage, draws, mat)
+  m <- mat + 1
+  fc <- (m[,1] + m[,2] + m[,3])/3 - (m[,4] + m[,5] + m[,6])/3
+  idx <- .pv_pub_order(fc)
+  score <- z$curves[[term]]
+  peak <- match(z$summary$ES, score)
+  label <- unname(.pf_terms[[term]])
+  list(
+    archive = list(pathway = label, term = term, stage = stage),
+    extreme_position = peak, extreme_es = score[peak],
+    rank_tbl = data.frame(position = seq_along(idx), Protein_ID = rownames(mat)[idx],
+      rank_metric = unname(fc[idx]), in_pathway = seq_along(idx) %in% z$hits$rank,
+      running_ES = score),
+    fgsea_result = data.frame(pathway = label, ES = z$summary$ES, NES = z$summary$NES,
+      pval = z$summary$P, padj = NA_real_, size = z$summary$hits),
+    metadata = data.frame(Comparison = stage, Pathway = label, KEGG_term = term,
+      Rank_metric = "B73 - Y12 logFC", Ranked_proteins = nrow(mat),
+      Pathway_members = z$summary$hits, Extreme_position = peak, Extreme_ES = score[peak],
+      Historical_DEP_compatible = TRUE, Seed = 42L,
+      Source = paste("Study GSEA, historical nominal P,", draws, "permutations"))
+  )
+}
+
 .protvis_gsea_kegg_pathway <- function(
     kegg_background,
     rank_vector,
@@ -1208,24 +1251,11 @@ gsea_ui <- function(id) {
     drop = FALSE
   ]
 
-  pathway_rows <- bg[
-    bg$TERM %in% c("map00940", "00940") |
-      grepl(
-        pathway_name,
-        bg$NAME,
-        ignore.case = TRUE,
-        fixed = TRUE
-      ),
-    ,
-    drop = FALSE
-  ]
+  pathway_rows <- bg[bg$TERM == pathway_name, , drop = FALSE]
   if (!nrow(pathway_rows)) {
-    stop(
-      "Phenylpropanoid biosynthesis (map00940) was not found ",
-      "in the built-in KEGG background.",
-      call. = FALSE
-    )
+    pathway_rows <- bg[tolower(bg$NAME) == tolower(pathway_name), , drop = FALSE]
   }
+  if (!nrow(pathway_rows)) stop("Unknown KEGG pathway: ", pathway_name, call. = FALSE)
 
   term <- pathway_rows$TERM[[1L]]
   canonical_name <- pathway_rows$NAME[[1L]]
@@ -1288,6 +1318,9 @@ gsea_ui <- function(id) {
   )
   rank_vector <- pathway$rank_vector
   pathway_genes <- pathway$pathway_genes
+  if (length(pathway_genes) > 500L) {
+    stop("More than 500 ranked proteins overlap this pathway.", call. = FALSE)
+  }
 
   .protvis_require_optional(
     "fgsea",
@@ -1423,6 +1456,7 @@ gsea_ui <- function(id) {
     item <- results[[comparison]]
     fg <- item$fgsea_result
     meta <- item$metadata
+    comparison <- meta_value(meta, "Comparison", comparison)
     source <- as.character(
       meta_value(meta, "Source", "Loaded previous DEP")
     )
@@ -1484,7 +1518,21 @@ gsea_server <- function(id, shared_state = NULL) {
   shiny::moduleServer(id, function(input, output, session) {
     gsea_res_val <- shiny::reactiveVal()
     top_df_val <- shiny::reactiveVal()
-    archived_val <- shiny::reactiveVal()
+    saved_run <- shiny::reactiveVal()
+    archived_val <- function(value) {
+      if (!missing(value)) return(saved_run(value))
+      run <- saved_run()
+      if (!is.null(run) && isTRUE(input$curve_key %in% names(run$results))) run$focus <- input$curve_key
+      run
+    }
+    catalog <- shiny::reactive(tryCatch(.protvis_gsea_catalog(), error = function(e) {
+      shiny::showNotification(conditionMessage(e), type = "error", duration = NULL)
+      NULL
+    }))
+    shiny::observeEvent(TRUE, {
+      shiny::updateSelectizeInput(session, "archive_pathway", choices = shiny::req(catalog())$choices,
+                                  selected = "map00940")
+    }, once = TRUE)
     previous_dep_val <- shiny::reactiveVal(
       list(
         results = list(),
@@ -1517,6 +1565,10 @@ gsea_server <- function(id, shared_state = NULL) {
         }
       }
 
+      if (!length(results) && inherits(dataset, "ProtVis_dataset")) {
+        results <- dataset$analysis_results$differential_analysis$fits %||% list()
+        if (length(results)) source <- "Active differential analysis"
+      }
       if (!length(results)) {
         workdir <- as.character(shared_state$workdir %||% "")
         step7 <- if (nzchar(workdir)) {
@@ -1649,8 +1701,7 @@ gsea_server <- function(id, shared_state = NULL) {
         if (exact_focus) {
           shiny::span(
             paste0(
-              "Root_VE focus uses the bundled workflow data; ",
-              "loaded DEP is used for the other selected comparisons."
+              "Only Root_VE map00940 uses the archived curve. All other results require DEP."
             ),
             class = "text-success"
           )
@@ -1705,6 +1756,22 @@ gsea_server <- function(id, shared_state = NULL) {
       )
       paste0(length(selected), " selected")
     })
+
+    shiny::observeEvent(input$study_pairs, {
+      available <- names(previous_dep_val()$results)
+      stages <- c("Shoot_VE-V2", "Shoot_V4-V8")
+      key <- sub("^B73_", "", sub("_vs_.*$", "", available))
+      key <- sub("Leaf_VE.V1.V2", stages[1], key, fixed = TRUE)
+      key <- sub("Leaf_V4.V6.V8", stages[2], key, fixed = TRUE)
+      pairs <- available[match(stages, key)]
+      if (length(pairs) != 2L || anyNA(pairs)) {
+        shiny::showNotification("Load both Shoot DEP comparisons first.", type = "warning")
+        return()
+      }
+      shiny::updateCheckboxGroupInput(session, "dep_comparisons", selected = pairs)
+      shiny::updateSelectizeInput(session, "archive_pathway", selected = names(.pf_terms))
+      shiny::updateSelectInput(session, "archive_reproduction_source", selected = "figure_archive")
+    }, ignoreInit = TRUE)
 
     shiny::observeEvent(input$dep_root_only, {
       comparisons <- names(
@@ -1837,10 +1904,7 @@ gsea_server <- function(id, shared_state = NULL) {
 
         focus <- input$focus_comparison %||%
           .protvis_gsea_rootve_comparison(selected)
-        if (identical(source_mode, "figure_archive") &&
-            root_name %in% selected) {
-          focus <- root_name
-        } else if (!focus %in% selected) {
+        if (!focus %in% selected) {
           focus <- .protvis_gsea_rootve_comparison(selected)
         }
 
@@ -1851,50 +1915,37 @@ gsea_server <- function(id, shared_state = NULL) {
           seed <- 20260920L
         }
 
-        built_in <- NULL
-        needs_dep_recalc <- any(
-          selected != root_name |
-            !identical(source_mode, "figure_archive")
-        )
-        if (needs_dep_recalc) {
-          built_in <- tryCatch(
-            .protvis_load_builtin_enrichment_background(),
-            error = function(e) e
-          )
-          if (inherits(built_in, "error")) {
-            shiny::showNotification(
-              conditionMessage(built_in),
-              type = "error",
-              duration = 8
-            )
-            return()
-          }
+        pathways <- unique(input$archive_pathway)
+        if (!length(pathways)) {
+          shiny::showNotification("Select at least one pathway.", type = "warning")
+          return()
         }
-
+        built_in <- shiny::req(catalog())
+        dataset <- shared_state$dataset
+        dep <- dataset$analysis_results$differential_analysis
         results <- list()
         errors <- character()
-
-        for (comparison in selected) {
-          use_exact_root <- identical(
-            source_mode,
-            "figure_archive"
-          ) && identical(comparison, root_name)
+        for (comparison in selected) for (term in pathways) {
+          key <- paste(comparison, term, sep = " / ")
+          bundled <- identical(source_mode, "figure_archive")
+          use_exact_root <- bundled && identical(comparison, root_name) && term == "map00940"
+          study <- bundled && isTRUE(dep$legacy) && term %in% names(.pf_terms) &&
+            comparison %in% c("Shoot_VE-V2", "Shoot_V4-V8") &&
+            !is.null(dep$fits[[comparison]]) &&
+            identical(dep$fits[[comparison]], dep_results[[comparison]])
 
           item <- if (use_exact_root) {
-            tryCatch(
-              .protvis_gsea_run_archived(seed = seed),
-              error = function(e) e
-            )
+            tryCatch(.protvis_gsea_run_archived(seed = seed), error = function(e) e)
+          } else if (study) {
+            tryCatch(.protvis_gsea_study_item(dataset, comparison, term, built_in$sets),
+                     error = function(e) e)
           } else if (comparison %in% names(dep_results)) {
             tryCatch(
               .protvis_gsea_run_dep_comparison(
                 dep_result = dep_results[[comparison]],
                 comparison = comparison,
-                kegg_background =
-                  built_in$KEGG_background,
-                pathway_name =
-                  input$archive_pathway %||%
-                    "Phenylpropanoid biosynthesis",
+                kegg_background = built_in$background,
+                pathway_name = term,
                 rank_metric =
                   input$archive_rank_metric %||% "t",
                 filter_mode =
@@ -1922,10 +1973,13 @@ gsea_server <- function(id, shared_state = NULL) {
             )
           }
 
+          if (!inherits(item, "error") && !nrow(item$fgsea_result)) {
+            item <- simpleError("No eligible gene set for this comparison.")
+          }
           if (inherits(item, "error")) {
-            errors[[comparison]] <- conditionMessage(item)
+            errors[[key]] <- conditionMessage(item)
           } else {
-            results[[comparison]] <- item
+            results[[key]] <- item
           }
         }
 
@@ -1945,13 +1999,24 @@ gsea_server <- function(id, shared_state = NULL) {
           return()
         }
 
-        if (!focus %in% names(results)) {
-          focus <- .protvis_gsea_rootve_comparison(
-            names(results)
-          )
+        preferred <- names(results)[startsWith(names(results), paste0(focus, " / "))]
+        focus <- if (length(preferred)) preferred[[1L]] else names(results)[[1L]]
+        # Each ordinary fgsea call tests one set. Adjust across selected
+        # sets within a comparison, excluding historical nominal P values.
+        for (comparison in selected) {
+          keys <- names(results)[vapply(results, function(x)
+            identical(x$metadata$Comparison[[1L]], comparison) &&
+              !is.na(x$fgsea_result$padj[[1L]]), logical(1))]
+          if (length(keys) < 2L) next
+          p <- vapply(results[keys], function(x) x$fgsea_result$pval[[1L]], numeric(1))
+          adjusted <- stats::p.adjust(p, method = "BH")
+          for (k in keys) results[[k]]$fgsea_result$padj <- adjusted[[k]]
         }
-
         summary <- .protvis_gsea_combined_summary(results)
+        summary$Term <- sub("^.*/ ", "", names(results))
+        shiny::updateSelectInput(session, "curve_key",
+          choices = stats::setNames(names(results), paste(names(results), summary$Pathway)),
+          selected = focus)
         archived_val(list(
           results = results,
           summary = summary,
@@ -1960,7 +2025,7 @@ gsea_server <- function(id, shared_state = NULL) {
             source_mode,
             "figure_archive"
           )) {
-            "Bundled Root_VE workflow data + loaded DEP"
+            "Built-in study and loaded DEP"
           } else {
             bundle$source
           },
@@ -1976,20 +2041,21 @@ gsea_server <- function(id, shared_state = NULL) {
             source_mode,
             "figure_archive"
           )) {
-            "exact_Root_VE_figure_plus_previous_DEP_GSEA"
+            "selected_study_and_DEP_GSEA"
           } else {
             "previous_DEP_weighted_GSEA"
           },
           category = "enrichment",
           parameters = list(
-            comparisons = names(results),
+            comparisons = selected,
             focus_comparison = focus,
             reproduction_source = source_mode,
-            pathway = focus_result$archive$pathway,
+            pathway = pathways,
             rank_metric =
               focus_result$metadata$Rank_metric[[1L]],
             weighted_p = 1,
             seed = seed,
+            study_seed = 42L, study_permutations = 50000L,
             minSize = 5L,
             maxSize = 500L,
             eps = 0
@@ -2021,9 +2087,9 @@ gsea_server <- function(id, shared_state = NULL) {
           shiny::showNotification(
             paste0(
               "Completed ", length(results),
-              " comparison(s); ",
+              " result(s); ",
               length(errors),
-              " comparison(s) failed."
+              " result(s) failed."
             ),
             type = "warning",
             duration = 7
@@ -2268,7 +2334,7 @@ gsea_server <- function(id, shared_state = NULL) {
 
           shiny::span(
             class = "pv-gsea-kpi",
-            shiny::span("Comparisons"),
+            shiny::span("Results"),
             shiny::tags$strong(
               length(run$results)
             )
@@ -2311,9 +2377,9 @@ gsea_server <- function(id, shared_state = NULL) {
 
           shiny::span(
             class = "pv-gsea-kpi",
-            shiny::span("padj"),
+            shiny::span(if (is.na(padj)) "Nominal P" else "padj"),
             shiny::tags$strong(
-              if (is.finite(padj)) padj else "—"
+              if (is.finite(padj)) padj else signif(fg$pval[[1L]], 4)
             )
           ),
 
@@ -2340,8 +2406,8 @@ gsea_server <- function(id, shared_state = NULL) {
         if (length(run$errors)) {
           shiny::div(
             paste0(
-              "Failed comparisons: ",
-              paste(names(run$errors), collapse = ", ")
+              "Failed results: ",
+              paste(names(run$errors), run$errors, sep = ": ", collapse = " | ")
             ),
             class = "text-warning small"
           )
@@ -2479,7 +2545,7 @@ gsea_server <- function(id, shared_state = NULL) {
       run <- archived_val()
       if (is.null(run)) {
         return(
-          "Phenylpropanoid biosynthesis · focus comparison"
+          "GSEA · selected pathway"
         )
       }
       result <- run$results[[run$focus]]
@@ -2585,13 +2651,7 @@ gsea_server <- function(id, shared_state = NULL) {
         )) {
           return(
             paste0(
-              "GSEA_",
-              gsub(
-                "[^A-Za-z0-9._-]+",
-                "_",
-                archived_val()$focus %||% "Root_VE"
-              ),
-              "_phenylpropanoid_",
+              "GSEA_selected_pathways_",
               base::Sys.Date(),
               ".pdf"
             )
@@ -2610,16 +2670,13 @@ gsea_server <- function(id, shared_state = NULL) {
         )) {
           run <- archived_val()
           shiny::req(run)
-          result <- run$results[[run$focus]]
-          grDevices::pdf(
-            file,
-            width = 8.2,
-            height = 5
-          )
-          print(
-            .protvis_gsea_archived_plot(result)
-          )
-          grDevices::dev.off()
+          grDevices::pdf(file, width = 8.2, height = 5)
+          on.exit(grDevices::dev.off(), add = TRUE)
+          for (key in names(run$results)) {
+            result <- run$results[[key]]
+            result$archive$pathway <- paste(key, result$archive$pathway, sep = " · ")
+            print(.protvis_gsea_archived_plot(result))
+          }
           return()
         }
 
