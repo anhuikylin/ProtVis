@@ -870,12 +870,20 @@ project_init_server <- function(id, shared_state) {
     # Preview sample info table
     output$tbl_sample_info <- DT::renderDT({
       shiny::req(shared_state$sample_info)
-      shared_state$sample_info
+      DT::datatable(
+        shared_state$sample_info,
+        options = list(scrollX = TRUE, pageLength = 10, autoWidth = FALSE),
+        rownames = FALSE
+      )
     })
     # Preview expression matrix table
     output$tbl_expression_matrix <- DT::renderDT({
       shiny::req(shared_state$expression_matrix)
-      shared_state$expression_matrix
+      DT::datatable(
+        shared_state$expression_matrix,
+        options = list(scrollX = TRUE, pageLength = 10, autoWidth = FALSE),
+        rownames = FALSE
+      )
     })
     # Confirm sample info upload UI
     output$file_check_init <- renderUI({
