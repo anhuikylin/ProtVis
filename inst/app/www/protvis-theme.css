@@ -165,10 +165,10 @@ body {
   padding: 1rem 1.15rem !important;
 }
 
-.card-body .html-fill-item,
-.bslib-card .html-fill-item,
 .datatables.html-widget,
-.shiny-datatable-output {
+.shiny-datatable-output,
+.card-body .datatables.html-widget,
+.card-body .shiny-datatable-output {
   flex: 0 0 auto !important;
   height: auto !important;
   min-height: 0 !important;
