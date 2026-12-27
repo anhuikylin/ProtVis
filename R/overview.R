@@ -30,19 +30,19 @@ overview_ui <- function(id) {
             colourpicker::colourInput(
               ns("cor_high_color"),
               "High Color",
-              value = "purple"
+              value = "#E19782"
             ),
             colourpicker::colourInput(
               ns("cor_mid_color"),
-              "middle Color",
-              value = "black"
+              "Middle Color",
+              value = "#FFFFFF"
             ),
             colourpicker::colourInput(
               ns("cor_low_color"),
               "Low Color",
-              value = "yellow"
+              value = "#80B8CF"
             ),
-            shiny::numericInput(ns("cor_color_min"), "Set Min Value", value = -1, step = 0.1),
+            shiny::numericInput(ns("cor_color_min"), "Set Min Value", value = -0.5, step = 0.1),
             shiny::numericInput(ns("cor_color_max"), "Set Max Value", value = 1, step = 0.1),
             shiny::checkboxInput(ns("cor_cluster_rows"), "Cluster rows", TRUE),
             shiny::checkboxInput(ns("cor_cluster_columns"), "Cluster columns", TRUE),
@@ -87,17 +87,17 @@ overview_ui <- function(id) {
             colourpicker::colourInput(
               ns("exp_high_color"),
               "High Color",
-              value = "purple"
+              value = "#E19782"
             ),
             colourpicker::colourInput(
               ns("exp_mid_color"),
-              "middle Color",
-              value = "black"
+              "Middle Color",
+              value = "#FFFFFF"
             ),
             colourpicker::colourInput(
               ns("exp_low_color"),
               "Low Color",
-              value = "yellow"
+              value = "#80B8CF"
             ),
             shiny::numericInput(ns("exp_color_min"), "Set Min Value", value = -1, step = 0.1),
             shiny::numericInput(ns("exp_color_max"), "Set Max Value", value = 1, step = 0.1),
@@ -902,7 +902,7 @@ overview_server <- function(id, shared_state) {
 
       tryCatch({
         if (.pf_is_pub_corr(rv$cor_results)) {
-          .pf_corr(rv$cor_results, panel_label = "")
+          .pf_corr(rv$cor_results, panel_label = "", low_col = input$cor_low_color %||% "#80B8CF", mid_col = input$cor_mid_color %||% "#FFFFFF", high_col = input$cor_high_color %||% "#E19782", min_val = input$cor_color_min %||% -0.5, max_val = input$cor_color_max %||% 1.0, method_label = paste(input$cor_method %||% "Pearson", "r"))
           } else {
           ht <- cor_heatmap()
         shiny::req(!base::is.null(ht))
@@ -924,7 +924,7 @@ overview_server <- function(id, shared_state) {
         shiny::req(!base::is.null(rv$cor_results))
 
         if (.pf_is_pub_corr(rv$cor_results)) {
-          return(.pf_corr_pdf(file, rv$cor_results, panel_label = ""))
+          return(.pf_corr_pdf(file, rv$cor_results, panel_label = "", low_col = input$cor_low_color %||% "#80B8CF", mid_col = input$cor_mid_color %||% "#FFFFFF", high_col = input$cor_high_color %||% "#E19782", min_val = input$cor_color_min %||% -0.5, max_val = input$cor_color_max %||% 1.0, method_label = paste(input$cor_method %||% "Pearson", "r"), width = input$cor_plot_width, height = input$cor_plot_height))
           }
         grDevices::pdf(
           file,
