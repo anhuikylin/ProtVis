@@ -17,7 +17,29 @@
 data_transformed_ui <- function(id) {
   ns <- shiny::NS(id)
 
+  preview_table <- function(output_id) {
+    shiny::div(
+      class = "pv-transform-table", tabindex = 0,
+      shiny::tableOutput(ns(output_id))
+    )
+  }
+
   shiny::tagList(
+    shiny::tags$style(shiny::HTML("
+      .pv-transform-table {
+        min-width: 0;
+        max-width: 100%;
+        max-height: 720px;
+        overflow: auto;
+        contain: inline-size;
+      }
+      .pv-transform-table th, .pv-transform-table td { white-space: nowrap; }
+      .pv-transform-table thead th {
+        position: sticky;
+        top: 0;
+        background: var(--pv-surface-soft, #f5f8fa);
+      }
+    ")),
     shinyjs::useShinyjs(),
     protvis_data_input_style(),
     bslib::layout_sidebar(
@@ -135,7 +157,7 @@ data_transformed_ui <- function(id) {
             height = "800px",
             bslib::card_header("Original Data"),
             bslib::card_body(
-              shiny::tableOutput(ns("originalData"))
+              preview_table("originalData")
             )
           ),
 
@@ -153,7 +175,7 @@ data_transformed_ui <- function(id) {
             height = "800px",
             bslib::card_header("Transformed Data"),
             bslib::card_body(
-              shiny::tableOutput(ns("transformedData"))
+              preview_table("transformedData")
             )
           ),
 
