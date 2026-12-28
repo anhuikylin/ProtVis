@@ -1,7 +1,7 @@
 # Extended normalization workspace -----------------------------------------
 # Keeps the existing pipeline contract (Step5 -> Step6) but adds selectable
-# Median, Quantile, VSN, Cyclic Loess and RLR methods plus side-by-side
-# benchmarking.  This file is collated after data_normalization.R, so the
+# Median, Quantile, VSN, Cyclic Loess and RLR methods.
+# This file is collated after data_normalization.R, so the
 # public UI/server names below replace the earlier fixed-median implementation.
 
 .protvis_norm_methods <- c(
@@ -222,10 +222,44 @@
 #' @export
 data_normalization_ui <- function(id) {
   ns <- shiny::NS(id)
+  preview <- function(matrix_title, table_id, plot_title, plot_id) {
+    shiny::div(
+      style = "container-type: inline-size; min-width: 0;",
+      shiny::div(
+        class = "pv-norm-grid",
+        shiny::div(class = "card",
+          shiny::div(class = "card-header", matrix_title),
+          shiny::div(class = "pv-norm-table", DT::DTOutput(ns(table_id)))
+        ),
+        shiny::div(class = "card",
+          shiny::div(class = "card-header", plot_title),
+          shiny::div(class = "pv-norm-plot", shiny::plotOutput(ns(plot_id), height = "100%"))
+        )
+      )
+    )
+  }
   shiny::tagList(
     shinyjs::useShinyjs(),
     protvis_data_input_style(),
-    shiny::tags$style(shiny::HTML("\n      .pv-norm-method-note{font-size:12px;color:#657789;line-height:1.5;}\n      .pv-norm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;}\n      @media(max-width:1000px){.pv-norm-grid{grid-template-columns:1fr;}}\n    ")),
+    shiny::tags$style(shiny::HTML("
+      .pv-norm-method-note {font-size:12px;color:#657789;line-height:1.5;}
+      .pv-norm-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+        align-items: stretch;
+      }
+      .pv-norm-grid > .card { min-width: 0; margin: 0; display: flex; flex-direction: column; }
+      .pv-norm-table { padding: 1rem; max-height: 42rem; overflow: auto; contain: inline-size; }
+      .pv-norm-table .dataTables_info, .pv-norm-table .dataTables_paginate {
+        float: none !important; clear: both; text-align: left; white-space: normal;
+      }
+      .pv-norm-plot { flex: 1; position: relative; min-height: 520px; }
+      .pv-norm-plot > .shiny-plot-output { position: absolute; inset: 0; }
+      @container (max-width: 56rem) {
+        .pv-norm-grid { grid-template-columns: minmax(0, 1fr); }
+      }
+    ")),
     bslib::layout_sidebar(
       class = "pv-mq-shell",
       sidebar = bslib::sidebar(
@@ -259,9 +293,6 @@ data_normalization_ui <- function(id) {
         shiny::actionButton(ns("run_normalization"), "Run selected normalization", class = "btn btn-success fw-bold pv-load-button pv-run-button"),
         shiny::uiOutput(ns("normalization_status_panel")),
         shiny::hr(),
-        shiny::actionButton(ns("compare_methods"), "Compare all methods", icon = bsicons::bs_icon("bar-chart-line"), class = "btn btn-outline-primary fw-bold pv-load-button pv-run-button"),
-        shiny::uiOutput(ns("comparison_status_panel")),
-        shiny::hr(),
         shiny::selectInput(
           ns("distribution_group_by"),
           "Distribution color grouping",
@@ -287,41 +318,15 @@ data_normalization_ui <- function(id) {
       ),
       bslib::card(
         full_screen = TRUE,
-        bslib::card_header("Normalization and method benchmarking"),
+        bslib::card_header("Data normalization"),
         bslib::navset_card_tab(
           bslib::nav_panel(
             "Original data",
-            bslib::layout_columns(
-              col_widths = c(6, 6),
-              bslib::card(bslib::card_header("Original matrix"), DT::DTOutput(ns("originalData"))),
-              bslib::card(bslib::card_header("Sample distributions"), shiny::plotOutput(ns("originalPlot"), height = "520px"))
-            )
+            preview("Original matrix", "originalData", "Sample distributions", "originalPlot")
           ),
           bslib::nav_panel(
             "Selected method",
-            bslib::layout_columns(
-              col_widths = c(6, 6),
-              bslib::card(bslib::card_header("Normalized matrix"), DT::DTOutput(ns("normalizedData"))),
-              bslib::card(bslib::card_header("Normalized distributions"), shiny::plotOutput(ns("normalizedPlot"), height = "520px"))
-            )
-          ),
-          bslib::nav_panel(
-            "Method comparison",
-            shiny::p(
-              "Lower sample-median/IQR dispersion and lower within-group SD indicate tighter technical alignment; higher pairwise correlation indicates greater sample-profile concordance. These metrics are diagnostics, not an automatic method recommendation.",
-              class = "pv-norm-method-note"
-            ),
-            bslib::layout_columns(
-              col_widths = c(7, 5),
-              bslib::card(bslib::card_header("Comparison metrics"), DT::DTOutput(ns("comparison_table"))),
-              bslib::card(bslib::card_header("Method status"), DT::DTOutput(ns("comparison_status_table")))
-            ),
-            shiny::br(),
-            bslib::layout_columns(
-              col_widths = c(6, 6),
-              bslib::card(bslib::card_header("Metric overview"), shiny::plotOutput(ns("comparison_metric_plot"), height = "430px")),
-              bslib::card(bslib::card_header("Distribution comparison"), shiny::plotOutput(ns("comparison_distribution_plot"), height = "430px"))
-            )
+            preview("Normalized matrix", "normalizedData", "Normalized distributions", "normalizedPlot")
           )
         )
       )
@@ -340,7 +345,6 @@ data_normalization_server <- function(id, shared_state) {
       load_success = FALSE,
       normalized_matrix = NULL,
       normalization_done = FALSE,
-      comparison = NULL,
       transformation_method = "Unknown",
       normalization_method = NULL
     )
@@ -387,7 +391,6 @@ data_normalization_server <- function(id, shared_state) {
       rv$expression_matrix <- dataset$expression_data
       rv$transformation_method <- .protvis_norm_transformation_method(dataset)
       rv$normalized_matrix <- NULL
-      rv$comparison <- NULL
       rv$normalization_done <- FALSE
       rv$normalization_method <- NULL
       rv$load_success <- TRUE
@@ -413,13 +416,6 @@ data_normalization_server <- function(id, shared_state) {
           )
         )
       } else shiny::div(class = "pv-status pv-status-empty", "Normalization not run yet")
-    })
-
-    output$comparison_status_panel <- shiny::renderUI({
-      if (!base::is.null(rv$comparison)) {
-        done <- base::sum(rv$comparison$status$status == "Completed")
-        shiny::div(class = "pv-status pv-status-ready", base::paste0("✓ Compared ", done, " methods"))
-      } else shiny::div(class = "pv-status pv-status-empty", "Method comparison not run yet")
     })
 
     shiny::observeEvent(input$run_normalization, {
@@ -466,8 +462,7 @@ data_normalization_server <- function(id, shared_state) {
           requested_method = requested_method,
           input_scale = resolved_scale(),
           row_shift = if (identical(method, "maxquant_recommended")) 5 else NULL,
-          zero_value = if (identical(method, "maxquant_recommended")) 1 else NULL,
-          comparison_methods = base::names(.protvis_norm_methods)
+          zero_value = if (identical(method, "maxquant_recommended")) 1 else NULL
         )
       )
       dataset <- .protvis_store_preprocessing_result(
@@ -495,29 +490,16 @@ data_normalization_server <- function(id, shared_state) {
       shiny::showNotification("Normalization completed and saved to Step6_data_normalization.rda.", type = "message")
     })
 
-    shiny::observeEvent(input$compare_methods, {
-      if (!.protvis_begin_run(shared_state, "normalization_compare", session, "compare_methods")) return(invisible(NULL))
-      on.exit(.protvis_end_run(shared_state, "normalization_compare", session, "compare_methods"), add = TRUE)
-      shiny::req(rv$load_success)
-      shiny::withProgress(message = "Comparing normalization methods", value = 0.1, {
-        rv$comparison <- .protvis_compare_normalizations(
-          original_matrix_numeric(), rv$sample_info, scale = resolved_scale()
-        )
-        shiny::setProgress(1)
-      })
-      shiny::showNotification("Normalization method comparison completed.", type = "message")
-    })
-
     output$originalData <- DT::renderDT({
       mat <- base::as.data.frame(original_matrix_numeric(), check.names = FALSE)
-      DT::datatable(mat, options = base::list(scrollX = TRUE, pageLength = 10), rownames = TRUE)
+      DT::datatable(mat, options = base::list(scrollX = TRUE, pageLength = 10, pagingType = "simple"), rownames = TRUE)
     })
 
     output$normalizedData <- DT::renderDT({
       if (base::is.null(rv$normalized_matrix)) {
         return(DT::datatable(base::data.frame(Message = "Run a selected normalization method first."), rownames = FALSE, options = base::list(dom = "t", paging = FALSE)))
       }
-      DT::datatable(rv$normalized_matrix, options = base::list(scrollX = TRUE, pageLength = 10), rownames = TRUE)
+      DT::datatable(rv$normalized_matrix, options = base::list(scrollX = TRUE, pageLength = 10, pagingType = "simple"), rownames = TRUE)
     })
 
     distribution_groups <- shiny::reactive({
@@ -624,47 +606,6 @@ data_normalization_server <- function(id, shared_state) {
     output$normalizedPlot <- shiny::renderPlot({
       shiny::req(rv$normalized_matrix)
       .distribution_boxplot(rv$normalized_matrix, "Normalized value")
-    })
-
-    output$comparison_table <- DT::renderDT({
-      table <- if (base::is.null(rv$comparison)) base::data.frame(Message = "Click Compare all methods.") else rv$comparison$metrics
-      DT::datatable(table, rownames = FALSE, options = base::list(pageLength = 10, scrollX = TRUE))
-    })
-
-    output$comparison_status_table <- DT::renderDT({
-      table <- if (base::is.null(rv$comparison)) base::data.frame(Message = "No comparison run yet.") else rv$comparison$status
-      DT::datatable(table, rownames = FALSE, options = base::list(dom = "t", paging = FALSE, scrollX = TRUE))
-    })
-
-    output$comparison_metric_plot <- shiny::renderPlot({
-      shiny::req(rv$comparison, base::nrow(rv$comparison$metrics) > 0)
-      metrics <- rv$comparison$metrics
-      cols <- c("sample_median_sd", "sample_iqr_sd", "median_within_group_sd")
-      long <- tidyr::pivot_longer(metrics[, c("method", cols), drop = FALSE], cols = -method, names_to = "metric", values_to = "value")
-      ggplot2::ggplot(long, ggplot2::aes(x = method, y = value, fill = metric)) +
-        ggplot2::geom_col(position = "dodge") +
-        ggplot2::theme_bw() +
-        ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 35, hjust = 1)) +
-        ggplot2::labs(x = NULL, y = "Diagnostic value", fill = "Metric")
-    })
-
-    output$comparison_distribution_plot <- shiny::renderPlot({
-      shiny::req(rv$comparison, base::length(rv$comparison$matrices) > 0)
-      rows <- base::list()
-      for (method in base::names(rv$comparison$matrices)) {
-        mat <- rv$comparison$matrices[[method]]
-        # Sample up to 1500 proteins per method to keep the plotting object small.
-        idx <- base::seq_len(base::min(1500L, base::nrow(mat)))
-        sub <- mat[idx, , drop = FALSE]
-        tmp <- .norm_long(sub)
-        tmp$method <- base::names(.protvis_norm_methods)[base::match(method, .protvis_norm_methods)]
-        rows[[method]] <- tmp
-      }
-      long <- base::do.call(base::rbind, rows)
-      ggplot2::ggplot(long, ggplot2::aes(x = intensity, group = interaction(method, sample_id))) +
-        ggplot2::geom_density(alpha = 0.2) +
-        ggplot2::facet_wrap(~method, scales = "free") +
-        ggplot2::theme_bw() + ggplot2::labs(x = "Normalized value", y = "Density")
     })
 
     .download_boxplot <- function(file, mat, title, ylab) {
