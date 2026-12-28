@@ -1298,17 +1298,21 @@ app_ui <- function(request) {
         )  
       ),
 
-      bslib::nav_panel(
-        "PTM",
+      bslib::nav_menu(
+        "PTM / PSM",
         icon = bsicons::bs_icon("layers"),
-        PTM_ui("PTM")
-      ),
-
-      bslib::nav_panel(
-        "PSM Explorer",
-        value = "psm_explorer",
-        icon = bsicons::bs_icon("activity"),
-        psm_explorer_ui("psm_explorer")
+        bslib::nav_panel(
+          "PTM",
+          value = "PTM",
+          icon = bsicons::bs_icon("layers"),
+          PTM_ui("PTM")
+        ),
+        bslib::nav_panel(
+          "PSM Explorer",
+          value = "psm_explorer",
+          icon = bsicons::bs_icon("activity"),
+          psm_explorer_ui("psm_explorer")
+        )
       ),
 
       bslib::nav_menu(
