@@ -1181,9 +1181,14 @@ DEP_analysis_server <- function(id, shared_state) {
       )
     })
 
+    paper_pairs <- shiny::reactive({
+      .protvis_dep_paper_pairs(rv$sample_info$group, rv$sample_info) %||%
+        .protvis_dep_paper_pairs()
+    })
+
     output$demo_compare_table <- DT::renderDT({
       DT::datatable(
-        .protvis_dep_paper_pairs(rv$sample_info$group, rv$sample_info) %||% .protvis_dep_paper_pairs(),
+        paper_pairs(),
         rownames = FALSE,
         options = list(
           dom = "t", paging = FALSE, searching = FALSE,
@@ -1343,15 +1348,15 @@ DEP_analysis_server <- function(id, shared_state) {
     })
 
     shiny::observeEvent(input$use_demo_data, {
-      pairs <- if (length(rv$sample_info$group))
-        .protvis_dep_paper_pairs(rv$sample_info$group, rv$sample_info)
-      if (is.null(pairs)) {
-        shiny::showNotification(paste("Five matched study groups were not found.",
-          "Load the B73/Y12 study data or check Sample Info group labels."), type = "warning")
-        return(invisible(NULL))
-      }
-      rv$compare_data <- pairs
+      rv$compare_data <- paper_pairs()
       reset_dep()
+      missing <- setdiff(unlist(rv$compare_data, use.names = FALSE), rv$sample_info$group)
+      if (length(missing)) {
+        shiny::showNotification(
+          paste("Demo comparisons loaded. Missing sample groups:", paste(missing, collapse = ", ")),
+          type = "warning", duration = 10
+        )
+      }
     }, ignoreInit = TRUE)
 
     output$hot_compare <- rhandsontable::renderRHandsontable({
@@ -1456,6 +1461,20 @@ DEP_analysis_server <- function(id, shared_state) {
           duration = 8
         )
         return(invisible(NULL))
+      }
+
+      # Never silently skip a missing pair when the five study contrasts are shown.
+      if (identical(rv$compare_data, paper_pairs())) {
+        mat <- if (identical(mode, "recommended")) rv$pre_knn_matrix else rv$normalized_matrix
+        present <- rv$sample_info$group[rv$sample_info$sample_id %in% colnames(mat)]
+        missing <- setdiff(unlist(rv$compare_data, use.names = FALSE), present)
+        if (length(missing)) {
+          shiny::showNotification(
+            paste("Cannot run all five comparisons. Missing groups:", paste(missing, collapse = ", ")),
+            type = "error", duration = 10
+          )
+          return(invisible(NULL))
+        }
       }
 
       comparisons <- as.data.frame(
