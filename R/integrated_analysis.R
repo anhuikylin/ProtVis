@@ -314,7 +314,7 @@
 }
 
 .pv_stage_title <- function(stage) switch(stage,
-  noise_correction="Within-group processing", transformation="Transformation",
+  noise_correction="Noise correction", transformation="Transformation",
   imputation="Imputation", normalization="Normalization",
   dimensionality_reduction="PCA, UMAP and correlation",
   differential_analysis="Differential analysis", enrichment="KEGG enrichment",
