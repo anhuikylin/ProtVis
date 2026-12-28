@@ -530,8 +530,8 @@ protvis_homepage <- function() {
     shiny::tags$section(
       class = "pv-home-intro",
       shiny::div(
-        shiny::h1("Proteomics", shiny::span("analysis")),
-        shiny::p("Explore protein abundance, compare sample groups and identify enriched pathways in one project."),
+        shiny::h1("From spectra", shiny::span("to pathways")),
+        shiny::p("Import spectra, identifications or abundance tables. Trace pathways back to peptide evidence and resume from a checkpoint."),
         shiny::tags$a("Open user guide ↗", href = "https://anhuikylin.github.io/ProtVis-cookbook/",
                       target = "_blank", rel = "noopener noreferrer")
       ),
