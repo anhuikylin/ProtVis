@@ -99,6 +99,34 @@ project_init_ui <- function(id) {
         title = "Select working directory",
         icon = bs_icon("folder")
       ),
+      # shinyFiles tracks only the last dialog when a click is handled twice.
+      # Watch this button's dialog until shinyFiles finishes closing it.
+      shiny::tags$script(`data-chooser` = ns("prj_wd"), shiny::HTML("
+        (function (button) {
+          button.addEventListener('click', function (event) {
+            const id = button.id + '-modal';
+            if (document.getElementById(id)) {
+              event.stopImmediatePropagation();
+              return;
+            }
+            const watcher = new MutationObserver(function () {
+              const current = $(button).data('modal');
+              if (!current) {
+                if (!document.getElementById(id)) watcher.disconnect();
+                return;
+              }
+              // shinyFiles reattaches each dialog before adding 'in'.
+              document.querySelectorAll('.sF-modalContainer.in').forEach(function (dialog) {
+                if (dialog.id !== id || dialog === current[0]) return;
+                const backdrop = $(dialog).data('backdrop');
+                if (backdrop) backdrop.remove();
+                $(dialog).remove();
+              });
+            });
+            watcher.observe(document.body, {childList: true});
+          }, true);
+        })(document.getElementById(document.currentScript.dataset.chooser));
+      ")),
       shiny::textOutput(ns("raw_wd_path")),
       shiny::textInput(
         ns("manual_workdir"),
@@ -290,7 +318,7 @@ project_init_server <- function(id, shared_state) {
         shiny::updateTextInput(session, "manual_workdir", value = shared_state$workdir)
         shiny::showNotification(
           paste("Working directory set to:", shared_state$workdir),
-          type = "message"
+          type = "message", id = session$ns("workdir_set")
         )
       }, error = function(e) {
         shiny::showNotification(
@@ -315,7 +343,7 @@ project_init_server <- function(id, shared_state) {
         shiny::updateTextInput(session, "manual_workdir", value = resolved_dir)
         shiny::showNotification(
           paste("Working directory set to:", shared_state$workdir),
-          type = "message"
+          type = "message", id = session$ns("workdir_set")
         )
       }, error = function(e) {
         shiny::showNotification(
