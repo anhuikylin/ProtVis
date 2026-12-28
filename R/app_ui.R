@@ -738,7 +738,8 @@ app_ui <- function(request) {
       ),
 
       bslib::nav_menu(
-        "PTM / PSM",
+        "PTM",
+        value = "PTM / PSM",
         icon = bsicons::bs_icon("layers"),
         bslib::nav_panel(
           "PTM",
