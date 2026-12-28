@@ -294,560 +294,106 @@ golem_add_external_resources <- function() {
         border-bottom: 1px solid var(--pv-border) !important;
       }
 
-      .pv-home {
-        --pv-ink: #102b3f;
-        --pv-cyan: #068fc8;
-        --pv-green: #20a574;
-        --pv-gold: #d49b28;
-        max-width: 1500px;
-        margin: 0 auto;
-        padding: 30px 22px 64px;
-      }
-
-      .pv-home-hero {
-        position: relative;
-        overflow: hidden;
-        display: grid;
-        grid-template-columns: minmax(0, 1.08fr) minmax(420px, 0.92fr);
-        gap: 54px;
-        align-items: center;
-        min-height: 520px;
-        padding: 64px;
-        border: 1px solid #cbdfea;
-        border-radius: 32px;
-        background: linear-gradient(132deg, #ffffff 0%, #f5fbfe 56%, #eaf7fb 100%);
-        box-shadow: 0 22px 60px rgba(16, 43, 63, 0.11);
-      }
-
-      .pv-home-hero::before {
-        content: '';
-        position: absolute;
-        inset: 0;
-        pointer-events: none;
-        background-image: radial-gradient(rgba(6, 143, 200, 0.14) 1px, transparent 1px);
-        background-size: 24px 24px;
-        mask-image: linear-gradient(90deg, transparent 20%, black 100%);
-        opacity: 0.42;
-      }
-
-      .pv-home-copy,
-      .pv-object-map {
-        position: relative;
-        z-index: 1;
-      }
-
-      .pv-eyebrow {
-        display: inline-flex;
-        align-items: center;
-        gap: 9px;
-        margin-bottom: 20px;
-        color: var(--pv-cyan);
-        font-size: 0.76rem;
-        font-weight: 850;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-      }
-
-      .pv-eyebrow::before {
-        content: '';
-        width: 28px;
-        height: 2px;
-        background: var(--pv-cyan);
-      }
-
-      .pv-home h1 {
-        max-width: 720px;
-        margin: 0 0 22px;
-        color: var(--pv-ink);
-        font-size: clamp(2.7rem, 4.8vw, 5.1rem);
-        font-weight: 850;
-        line-height: 0.98;
-        letter-spacing: -0.055em;
-      }
-
-      .pv-home h1 span {
-        color: var(--pv-cyan);
-      }
-
-      .pv-lead {
-        max-width: 680px;
-        margin: 0 0 26px;
-        color: #536b7d;
-        font-size: 1.08rem;
-        line-height: 1.75;
-      }
-
-      .pv-pill-row {
+      /* Only the active home page fills the space below the wrapping navbar. */
+      body:has(.tab-pane.active > .pv-home) {
+        min-height: 100dvh;
         display: flex;
-        flex-wrap: wrap;
-        gap: 9px;
-      }
-
-      .pv-pill {
-        padding: 8px 13px;
-        border: 1px solid #c9e3ee;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.76);
-        color: #2c5369;
-        font-size: 0.82rem;
-        font-weight: 700;
-      }
-
-      .pv-object-map {
-        display: grid;
-        grid-template-columns: 1fr 1.15fr 1fr;
-        grid-template-rows: repeat(3, auto);
-        gap: 14px;
-        align-items: center;
-      }
-
-      .pv-object-core {
-        grid-column: 2;
-        grid-row: 1 / 4;
-        display: flex;
-        min-height: 236px;
-        padding: 24px 18px;
         flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        text-align: center;
-        border: 1px solid rgba(255, 255, 255, 0.24);
-        border-radius: 28px;
-        color: #fff;
-        background: linear-gradient(155deg, #0f3650 0%, #0b607e 58%, #078db2 100%);
-        box-shadow: 0 24px 46px rgba(7, 92, 124, 0.24);
       }
-
-      .pv-core-mark {
-        width: 54px;
-        height: 54px;
-        margin-bottom: 16px;
-        border: 1px solid rgba(255, 255, 255, 0.35);
-        border-radius: 16px;
-        display: grid;
-        place-items: center;
-        background: rgba(255, 255, 255, 0.1);
-      }
-
-      .pv-core-mark svg {
-        width: 25px;
-        height: 25px;
-      }
-
-      .pv-object-core strong {
-        font-size: 1.16rem;
-        letter-spacing: -0.02em;
-      }
-
-      .pv-object-core small {
-        margin-top: 9px;
-        color: #cdebf4;
-        line-height: 1.5;
-      }
-
-      .pv-object-node {
-        position: relative;
-        padding: 14px 12px;
-        border: 1px solid #d4e4ec;
-        border-radius: 15px;
-        background: rgba(255, 255, 255, 0.92);
-        box-shadow: 0 10px 24px rgba(16, 43, 63, 0.07);
-        color: #24475c;
-        font-size: 0.79rem;
-        font-weight: 800;
-        text-align: center;
-      }
-
-      .pv-object-node::after {
-        content: '';
-        position: absolute;
-        top: 50%;
-        width: 14px;
-        height: 1px;
-        background: #9bc5d6;
-      }
-
-      .pv-node-left:nth-child(1) { grid-column: 1; grid-row: 1; }
-      .pv-node-left:nth-child(2) { grid-column: 1; grid-row: 2; }
-      .pv-node-left:nth-child(3) { grid-column: 1; grid-row: 3; }
-      .pv-node-right:nth-child(5) { grid-column: 3; grid-row: 1; }
-      .pv-node-right:nth-child(6) { grid-column: 3; grid-row: 2; }
-      .pv-node-right:nth-child(7) { grid-column: 3; grid-row: 3; }
-      .pv-node-left::after { right: -15px; }
-      .pv-node-right::after { left: -15px; }
-
-      .pv-metrics {
-        position: relative;
-        z-index: 2;
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        margin: -1px 34px 58px;
-        border: 1px solid #d8e6ed;
-        border-radius: 0 0 22px 22px;
-        background: #fff;
-        box-shadow: 0 14px 34px rgba(16, 43, 63, 0.07);
-      }
-
-      .pv-metric {
-        padding: 23px 25px;
-        border-right: 1px solid #e2ebf0;
-      }
-
-      .pv-metric:last-child { border-right: 0; }
-      .pv-metric strong {
-        display: block;
-        color: var(--pv-ink);
-        font-size: 1.55rem;
-        line-height: 1.15;
-      }
-
-      .pv-metric span {
-        display: block;
-        margin-top: 5px;
-        color: #718695;
-        font-size: 0.8rem;
-        font-weight: 650;
-        letter-spacing: 0.02em;
-      }
-
-      .pv-section {
-        margin: 0 0 64px;
-      }
-
-      .pv-section-head {
+      body :is(.container-fluid, .tab-content):has(> .tab-pane.active > .pv-home),
+      body > .container-fluid:has(.tab-pane.active > .pv-home),
+      .tab-pane.active:has(> .pv-home) {
         display: flex;
-        align-items: flex-end;
-        justify-content: space-between;
-        gap: 24px;
-        margin-bottom: 25px;
+        flex-direction: column;
+        flex: 1 0 auto;
       }
-
-      .pv-section-index {
-        display: block;
-        margin-bottom: 8px;
-        color: var(--pv-cyan);
-        font-size: 0.72rem;
-        font-weight: 850;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-      }
-
-      .pv-section h2 {
-        margin: 0;
-        color: var(--pv-ink);
-        font-size: clamp(1.8rem, 3vw, 2.65rem);
-        font-weight: 820;
-        line-height: 1.1;
-        letter-spacing: -0.035em;
-      }
-
-      .pv-section-head p {
-        max-width: 520px;
-        margin: 0;
-        color: #647b8b;
-        line-height: 1.65;
-      }
-
-      .pv-capability-grid {
+      .pv-home {
+        flex: 1 0 auto;
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 16px;
+        grid-template-rows: 1fr auto;
+        gap: clamp(16px, 3vh, 36px);
+        padding: clamp(16px, 4vh, 56px) clamp(12px, 4vw, 90px);
+        color: #183952;
       }
-
-      .pv-capability {
-        min-height: 210px;
-        padding: 24px;
-        border: 1px solid #dbe6ec;
-        border-radius: 21px;
-        background: #fff;
-        box-shadow: 0 10px 26px rgba(16, 43, 63, 0.05);
-        transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-      }
-
-      .pv-capability:hover {
-        transform: translateY(-3px);
-        border-color: #a9d4e4;
-        box-shadow: 0 16px 34px rgba(16, 43, 63, 0.09);
-      }
-
-      .pv-capability-icon {
-        width: 43px;
-        height: 43px;
+      .pv-home-intro {
         display: grid;
-        place-items: center;
-        margin-bottom: 21px;
-        border-radius: 13px;
-        color: var(--pv-cyan);
-        background: #eaf7fc;
-      }
-
-      .pv-capability-icon svg { width: 21px; height: 21px; }
-      .pv-capability:nth-child(2) .pv-capability-icon,
-      .pv-capability:nth-child(5) .pv-capability-icon { color: var(--pv-green); background: #e9f8f2; }
-      .pv-capability:nth-child(3) .pv-capability-icon,
-      .pv-capability:nth-child(6) .pv-capability-icon { color: var(--pv-gold); background: #fff7e6; }
-
-      .pv-capability h3 {
-        margin: 0 0 10px;
-        color: var(--pv-ink);
-        font-size: 1.03rem;
-        font-weight: 800;
-      }
-
-      .pv-capability p {
-        margin: 0;
-        color: #647b8b;
-        font-size: 0.9rem;
-        line-height: 1.7;
-      }
-
-      .pv-route-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 16px;
-      }
-
-      .pv-route-card {
-        min-height: 232px;
-        padding: 24px;
-        border: 1px solid #dbe6ec;
-        border-radius: 21px;
-        background: #fff;
-        box-shadow: 0 10px 26px rgba(16, 43, 63, 0.05);
-      }
-
-      .pv-route-icon {
-        width: 43px;
-        height: 43px;
-        display: grid;
-        place-items: center;
-        margin-bottom: 18px;
-        border-radius: 13px;
-        color: var(--pv-cyan);
-        background: #eaf7fc;
-      }
-
-      .pv-route-table .pv-route-icon {
-        color: var(--pv-green);
-        background: #e9f8f2;
-      }
-
-      .pv-route-icon svg { width: 21px; height: 21px; }
-
-      .pv-route-card h3 {
-        margin: 0 0 10px;
-        color: var(--pv-ink);
-        font-size: 1.03rem;
-        font-weight: 800;
-      }
-
-      .pv-route-card p {
-        margin: 0 0 16px;
-        color: #647b8b;
-        font-size: 0.9rem;
-        line-height: 1.7;
-      }
-
-      .pv-route-card small {
-        display: block;
-        color: #2c5369;
-        font-size: 0.78rem;
-        font-weight: 750;
-        line-height: 1.5;
-      }
-
-      .pv-workflow {
-        display: grid;
-        grid-template-columns: repeat(8, 1fr);
-        overflow: hidden;
-        border: 1px solid #d6e5ec;
-        border-radius: 22px;
-        background: #fff;
-        box-shadow: 0 12px 32px rgba(16, 43, 63, 0.06);
-      }
-
-      .pv-workflow-step {
-        position: relative;
-        min-height: 174px;
-        padding: 24px 17px;
-        border-right: 1px solid #e1ebf0;
-      }
-
-      .pv-workflow-step:last-child { border-right: 0; }
-      .pv-workflow-step b {
-        display: block;
-        margin-bottom: 20px;
-        color: var(--pv-cyan);
-        font-size: 0.73rem;
-        letter-spacing: 0.1em;
-      }
-
-      .pv-workflow-step h3 {
-        margin: 0 0 8px;
-        color: var(--pv-ink);
-        font-size: 0.91rem;
-        font-weight: 800;
-        line-height: 1.35;
-      }
-
-      .pv-workflow-step p {
-        margin: 0;
-        color: #718695;
-        font-size: 0.79rem;
-        line-height: 1.5;
-      }
-
-      .pv-workflow-step::before {
-        content: '';
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        height: 3px;
-        background: var(--pv-cyan);
-        opacity: calc(0.34 + var(--step) * 0.08);
-      }
-
-      .pv-object-section {
-        display: grid;
-        grid-template-columns: 0.9fr 1.1fr;
-        gap: 18px;
-      }
-
-      .pv-object-story,
-      .pv-schema {
+        grid-template-columns: 1fr 1.1fr;
+        align-items: center;
+        padding: clamp(24px, 4vh, 64px) 4vw;
         border-radius: 24px;
-        padding: 30px;
+        background: linear-gradient(115deg, #fff 12%, #f3faff 56%, #e8f7fa);
+        border: 1px solid #dbe9f1;
       }
-
-      .pv-object-story {
-        color: #fff;
-        background: linear-gradient(145deg, #102f44 0%, #164c64 100%);
-      }
-
-      .pv-object-story h2 { color: #fff; }
-      .pv-object-story p {
-        margin: 18px 0 24px;
-        color: #c9e0e9;
-        line-height: 1.75;
-      }
-
-      .pv-proof-list {
-        display: grid;
-        gap: 10px;
-      }
-
-      .pv-proof-list span {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        font-size: 0.88rem;
-        font-weight: 700;
-      }
-
-      .pv-proof-list span::before {
-        content: '✓';
-        display: grid;
-        place-items: center;
-        width: 22px;
-        height: 22px;
-        border-radius: 50%;
-        color: #0c4d3a;
-        background: #72dbb6;
-        font-size: 0.72rem;
-      }
-
-      .pv-schema {
-        border: 1px solid #d8e6ed;
-        background: #fff;
-      }
-
-      .pv-schema-row {
-        display: grid;
-        grid-template-columns: minmax(150px, 0.42fr) 1fr;
-        gap: 18px;
-        padding: 14px 0;
-        border-bottom: 1px solid #e7eef2;
-      }
-
-      .pv-schema-row:last-child { border-bottom: 0; }
-      .pv-schema-row code {
-        color: #076f98;
+      .pv-home h1 {
+        font-size: clamp(38px, min(5.1vw, 9vh), 94px);
         font-weight: 750;
+        letter-spacing: -.045em;
+        line-height: 1.07;
+        margin: 0;
+        color: #193b55;
       }
-
-      .pv-schema-row span {
-        color: #647b8b;
-        font-size: 0.88rem;
+      .pv-home h1 span { display:block; color:#147cab; }
+      .pv-home p {
+        margin: 1.3em 0;
+        color: #506b80;
+        font-size: clamp(16px, 1.15vw, 22px);
+        max-width: 40ch;
         line-height: 1.55;
       }
-
-      .pv-source-band {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 10px;
-        padding: 22px 25px;
-        border: 1px solid #d7e5ec;
-        border-radius: 20px;
-        background: #fff;
+      .pv-home a { color:#146c99; font-weight:600; text-underline-offset:4px; }
+      .pv-home-art { width:100%; max-height:46vh; }
+      .pv-home-actions {
+        display:grid;
+        grid-template-columns:repeat(3,minmax(0,1fr));
+        gap:clamp(12px,1.4vw,28px);
       }
-
-      .pv-source-band strong {
-        margin-right: 12px;
-        color: var(--pv-ink);
+      .pv-home-actions button {
+        text-align:left;
+        color:#1a3b54;
+        background:#fff;
+        border:1px solid #dbe6f0;
+        border-radius:18px;
+        padding:clamp(18px,3vh,38px) clamp(16px,2vw,42px);
+        font-size:clamp(17px,1.25vw,23px);
+        font-weight:650;
+        line-height:1.35;
+        --accent:#256bb0;
+        --tint:#e9f3ff;
       }
-
-      .pv-source-band span {
-        padding: 7px 11px;
-        border-radius: 8px;
-        color: #4c6677;
-        background: #f2f7f9;
-        font-size: 0.78rem;
-        font-weight: 700;
+      .pv-home-actions button:nth-child(2) { --accent:#117972; --tint:#def6f1; }
+      .pv-home-actions button:nth-child(3) { --accent:#6956a4; --tint:#f0ecff; }
+      .pv-home-actions button:is(:hover,:focus-visible) { border-color:var(--accent); background:var(--tint); }
+      .pv-home-actions small {
+        display:block;
+        color:#536b80;
+        font-size:clamp(14px,1vw,18px);
+        margin-top:.45em;
+        font-weight:400;
       }
-
-      @media (max-width: 1180px) {
-        .pv-home-hero { grid-template-columns: 1fr; padding: 50px; }
-        .pv-object-map { max-width: 700px; }
-        .pv-workflow { grid-template-columns: repeat(4, 1fr); }
-        .pv-workflow-step:nth-child(4) { border-right: 0; }
-        .pv-workflow-step:nth-child(n+5) { border-top: 1px solid #e1ebf0; }
+      .pv-home-mark {
+        display:grid;
+        place-items:center;
+        width:2.1em;
+        height:2.1em;
+        border-radius:12px;
+        background:var(--tint);
+        color:var(--accent);
+        margin-bottom:.7em;
       }
-
-      @media (max-width: 820px) {
-        .pv-home { padding: 18px 12px 42px; }
-        .pv-home-hero { padding: 34px 26px; border-radius: 24px; }
-        .pv-object-map { grid-template-columns: 1fr 1.2fr 1fr; gap: 8px; }
-        .pv-object-node { padding: 11px 7px; font-size: 0.7rem; }
-        .pv-metrics { grid-template-columns: repeat(2, 1fr); margin: -1px 18px 44px; }
-        .pv-metric:nth-child(2) { border-right: 0; }
-        .pv-metric:nth-child(-n+2) { border-bottom: 1px solid #e2ebf0; }
-        .pv-capability-grid { grid-template-columns: repeat(2, 1fr); }
-        .pv-route-grid { grid-template-columns: 1fr; }
-        .pv-workflow { grid-template-columns: repeat(2, 1fr); }
-        .pv-workflow-step:nth-child(even) { border-right: 0; }
-        .pv-workflow-step:nth-child(n+3) { border-top: 1px solid #e1ebf0; }
-        .pv-object-section { grid-template-columns: 1fr; }
-        .pv-section-head { align-items: flex-start; flex-direction: column; }
+      .pv-home-actions button::before { content:'→'; float:right; color:var(--accent); margin-top:.3em; }
+      @media (min-width:851px) and (max-height:700px) {
+        .pv-home { padding-block:10px; gap:12px; }
+        .pv-home-intro { padding-block:16px; }
+        .pv-home-art { max-height:39vh; }
+        .pv-home-actions button { padding-block:12px; }
+        .pv-home-mark { margin-bottom:.35em; }
       }
-
-      @media (max-width: 560px) {
-        .pv-home-hero { padding: 30px 20px; }
-        .pv-home h1 { font-size: 2.55rem; }
-        .pv-object-map { display: none; }
-        .pv-metrics { margin: -1px 10px 38px; }
-        .pv-metric { padding: 18px 15px; }
-        .pv-capability-grid { grid-template-columns: 1fr; }
-        .pv-route-grid { grid-template-columns: 1fr; }
-        .pv-workflow { grid-template-columns: 1fr; }
-        .pv-workflow-step { border-right: 0; border-top: 1px solid #e1ebf0; }
-        .pv-workflow-step:first-child { border-top: 0; }
-        .pv-schema-row { grid-template-columns: 1fr; gap: 5px; }
-      }
-
-      @media (prefers-reduced-motion: reduce) {
-        .pv-capability { transition: none; }
+      @media (max-width:850px) {
+        .pv-home { padding:14px 0; }
+        .pv-home-intro, .pv-home-actions { grid-template-columns:1fr; }
+        .pv-home-art { display:none; }
+        .pv-home-mark { float:left; margin:0 14px 0 0; }
+        .pv-home-actions button::before { display:none; }
       }
     ")),
     shiny::tags$link(rel = "stylesheet", type = "text/css", href = "www/protvis-theme.css"), shiny::tags$script(shiny::HTML("
@@ -969,174 +515,59 @@ golem_add_external_resources <- function() {
 #'
 #' @keywords internal
 protvis_homepage <- function() {
-  capability <- function(icon, title, description) {
-    shiny::div(
-      class = "pv-capability",
-      shiny::div(class = "pv-capability-icon", bsicons::bs_icon(icon)),
-      shiny::h3(title),
-      shiny::p(description)
-    )
-  }
-
-  workflow_step <- function(number, title, description) {
-    shiny::div(
-      class = "pv-workflow-step",
-      style = paste0("--step: ", number),
-      shiny::tags$b(sprintf("%02d", number)),
-      shiny::h3(title),
-      shiny::p(description)
+  route <- function(tab, icon, label, description, hint) {
+    shiny::tags$button(
+      type = "button", title = hint, `data-route` = tab,
+      onclick = "document.querySelector('#protvis_nav [data-value=project_init]').click();
+                 document.querySelector('#init_route [data-value=\"' + this.dataset.route + '\"]').click();",
+      shiny::span(class = "pv-home-mark", bsicons::bs_icon(icon)),
+      label, shiny::tags$small(description)
     )
   }
 
   shiny::div(
     class = "pv-home",
     shiny::tags$section(
-      class = "pv-home-hero",
+      class = "pv-home-intro",
       shiny::div(
-        class = "pv-home-copy",
-        shiny::div(
-          class = "pv-eyebrow",
-          "Integrated proteomics analysis platform"
-        ),
-        shiny::h1("From quantitative proteomes to ", shiny::span("biological insight.")),
-        shiny::p(
-          class = "pv-lead",
-          "ProtVis connects heterogeneous proteomics outputs, reproducible preprocessing, statistical analysis, functional interpretation, protein structure exploration, and multi-omics views in one traceable workflow."
-        ),
-        shiny::div(
-          class = "pv-pill-row",
-          shiny::span(class = "pv-pill", "Unified project data"),
-          shiny::span(class = "pv-pill", "Recoverable checkpoints"),
-          shiny::span(class = "pv-pill", "Tables + figures")
-        )
+        shiny::h1("Proteomics", shiny::span("analysis")),
+        shiny::p("Explore protein abundance, compare sample groups and identify enriched pathways in one project."),
+        shiny::tags$a("Open user guide ↗", href = "https://anhuikylin.github.io/ProtVis-cookbook/",
+                      target = "_blank", rel = "noopener noreferrer")
       ),
-      shiny::div(
-        class = "pv-object-map",
-        shiny::div(class = "pv-object-node pv-node-left", "Expression matrix"),
-        shiny::div(class = "pv-object-node pv-node-left", "Sample metadata"),
-        shiny::div(class = "pv-object-node pv-node-left", "Variable metadata"),
-        shiny::div(
-          class = "pv-object-core",
-          shiny::div(class = "pv-core-mark", bsicons::bs_icon("database")),
-          shiny::tags$strong("Project dataset"),
-          shiny::tags$small(
-            "Inputs, results, and history stay connected"
-          )
-        ),
-        shiny::div(class = "pv-object-node pv-node-right", "Analysis results"),
-        shiny::div(class = "pv-object-node pv-node-right", "Functional annotation"),
-        shiny::div(class = "pv-object-node pv-node-right", "Process history")
-      )
+      # Decorative chromatogram traces, independent of the active dataset.
+      shiny::HTML("<svg class='pv-home-art' viewBox='0 0 600 340' aria-hidden='true'>
+        <defs>
+          <linearGradient id='pv-trace' x2='1' y2='0'>
+            <stop stop-color='#66c5bf'/><stop offset='.5' stop-color='#409eda'/>
+            <stop offset='1' stop-color='#9588d6'/>
+          </linearGradient>
+          <linearGradient id='pv-wash' x2='0' y2='1'>
+            <stop stop-color='#76c3ee' stop-opacity='.55'/><stop offset='1' stop-color='#fff' stop-opacity='.12'/>
+          </linearGradient>
+        </defs>
+        <g stroke='url(#pv-trace)' stroke-width='2.5' fill='url(#pv-wash)' stroke-linejoin='round'>
+          <path d='M96 220 Q157 220 166 206 C180 191 180 118 193 118 S 208 210 230 210 C266 210 259 44 282 44 S 301 211 338 211 C370 211 362 144 382 144 S 397 206 426 206 C455 206 449 89 469 89 S 484 218 518 218 L586 220'/>
+          <path opacity='.85' d='M70 246 Q129 246 143 232 C158 216 150 162 169 162 S 180 232 204 232 C238 232 242 104 260 104 S 280 231 312 231 C340 231 338 78 359 78 S 372 231 410 231 C443 231 426 153 447 153 S 461 246 505 246 H560'/>
+          <path d='M42 272 Q98 272 113 262 C130 251 127 190 142 190 S 159 264 188 264 C216 264 213 144 234 144 S 245 257 283 257 C312 257 311 170 332 170 S 348 261 377 261 C401 261 403 124 422 124 S 435 272 479 272 H532'/>
+          <path d='M14 298 Q63 298 78 290 C97 280 88 247 111 247 S 120 289 157 289 C186 289 186 212 205 212 S 222 290 254 290 C277 290 289 198 306 198 S 326 287 347 287 C386 287 375 242 395 242 S 405 298 449 298 H504'/>
+        </g>
+        <g fill='white' stroke-width='3'>
+          <circle cx='193' cy='118' r='6' stroke='#56b8c6'/>
+          <circle cx='282' cy='44' r='6' stroke='#419fd6'/>
+          <circle cx='359' cy='78' r='6' stroke='#559adb'/>
+          <circle cx='469' cy='89' r='6' stroke='#828ed8'/>
+        </g>
+      </svg>")
     ),
     shiny::div(
-      class = "pv-metrics",
-      shiny::div(class = "pv-metric", shiny::tags$strong("8"), shiny::span("tabular input adapters")),
-      shiny::div(class = "pv-metric", shiny::tags$strong("4"), shiny::span("core preprocessing stages")),
-      shiny::div(class = "pv-metric", shiny::tags$strong("3"), shiny::span("annotation layers")),
-      shiny::div(class = "pv-metric", shiny::tags$strong("1"), shiny::span("connected project dataset"))
-    ),
-    shiny::tags$section(
-      class = "pv-section",
-      shiny::div(
-        class = "pv-section-head",
-        shiny::div(
-          shiny::span(class = "pv-section-index", "02 · Choose an input route"),
-          shiny::h2("The selected source controls the next step")
-        ),
-        shiny::p("Load an example or your own samples in Project init. Start with Pre-processing → Within-group Processing. Each analysis page uses the active project.")
-      ),
-      shiny::div(
-        class = "pv-route-grid",
-        shiny::div(
-          class = "pv-route-card pv-route-raw",
-          shiny::div(class = "pv-route-icon", bsicons::bs_icon("search")),
-          shiny::h3("Raw / mzML + Sage"),
-          shiny::p("Register sample information, a protein FASTA, and the mzML directory. The Search tab then runs the bundled Sage executable on Windows."),
-          shiny::tags$small("Project init → New project → Search → Within-group Processing")
-        ),
-        shiny::div(
-          class = "pv-route-card pv-route-table",
-          shiny::div(class = "pv-route-icon", bsicons::bs_icon("table")),
-          shiny::h3("Tabular proteomics results"),
-          shiny::p("Import MaxQuant, Proteome Discoverer, DIA-NN, Spectronaut, FragPipe, Skyline, OpenMS, or a custom matrix. MaxQuant outputs can first be organized with MaxQuant Output Preparation."),
-          shiny::tags$small("Project init → New project → Prepare data when needed → Pre-processing → Downstream analysis")
-        )
-      )
-    ),
-    shiny::tags$section(
-      class = "pv-section",
-      shiny::div(
-        class = "pv-section-head",
-        shiny::div(
-          shiny::span(class = "pv-section-index", "03 · Analytical scope"),
-          shiny::h2("A rigorous workflow, from input to interpretation")
-        ),
-        shiny::p("Purpose-built modules preserve biological context while keeping data processing, statistics, interpretation, and visualization connected.")
-      ),
-      shiny::div(
-        class = "pv-capability-grid",
-        capability("database", "Flexible data ingestion", "Import MaxQuant, DIA-NN, Spectronaut, FragPipe, Skyline, OpenMS, Proteome Discoverer, or a custom matrix."),
-        capability("sliders", "Proteomics preprocessing", "Within-group Processing, transform intensities, impute missing values, normalize samples, and retain each analytical stage."),
-        capability("bar-chart-line", "Statistical exploration", "Assess sample relationships, dimensionality reduction, quality metrics, and differential protein abundance."),
-        capability("diagram-3", "Biological interpretation", "Connect significant proteins with enrichment, GSEA, pathway views, and structured functional annotations."),
-        capability("layers", "Structure and PTM", "Explore protein structure, modification sites, and strict peptide-spectrum evidence in dedicated modules."),
-        capability("arrow-repeat", "Multi-omics integration", "Extend proteomic findings through expression profiles, WGCNA, co-enrichment, and complementary omics views.")
-      )
-    ),
-    shiny::tags$section(
-      class = "pv-section",
-      shiny::div(
-        class = "pv-section-head",
-        shiny::div(
-          shiny::span(class = "pv-section-index", "04 · Reproducible workflow"),
-          shiny::h2("One project, one continuous analytical record")
-        ),
-        shiny::p("Every completed stage contributes data, parameters, status, and history to the same project dataset, enabling inspection and checkpoint recovery.")
-      ),
-      shiny::div(
-        class = "pv-workflow",
-        workflow_step(1, "Project init", "Set the working directory and confirm metadata."),
-        workflow_step(2, "Input route", "Search raw data with Sage or import a supported results table."),
-        workflow_step(3, "Pre-processing", "Within-group Processing, transform, impute, and normalize."),
-        workflow_step(4, "Overview", "Inspect data quality and sample structure."),
-        workflow_step(5, "DEP", "Model differential protein abundance."),
-        workflow_step(6, "Interpret", "Run enrichment, GSEA, and pathways."),
-        workflow_step(7, "Explore", "Use structure, PTM, and multi-omics modules."),
-        workflow_step(8, "Export", "Save tables, figures, results, and checkpoints.")
-      )
-    ),
-    shiny::tags$section(
-      class = "pv-section pv-object-section",
-      shiny::div(
-        class = "pv-object-story",
-        shiny::span(class = "pv-section-index", "05 · Project data"),
-        shiny::h2("Everything stays connected"),
-        shiny::p("ProtVis keeps quantitative data aligned with sample and protein information while recording each processing decision. You can inspect completed work and continue from recoverable checkpoints without managing separate files between steps."),
-        shiny::div(
-          class = "pv-proof-list",
-          shiny::span("Validated sample-to-matrix alignment"),
-          shiny::span("Stage-specific analysis results"),
-          shiny::span("Parameters, timestamps, and history"),
-          shiny::span("eggNOG, GO, and KEGG annotation")
-        )
-      ),
-      shiny::div(
-        class = "pv-schema",
-        shiny::div(class = "pv-schema-row", shiny::tags$code("expression_data"), shiny::span("Quantitative protein abundance matrix across samples")),
-        shiny::div(class = "pv-schema-row", shiny::tags$code("sample_info"), shiny::span("Experimental groups, tissue, species, and sample identifiers")),
-        shiny::div(class = "pv-schema-row", shiny::tags$code("variable_info"), shiny::span("Protein identifiers and feature-level descriptors")),
-        shiny::div(class = "pv-schema-row", shiny::tags$code("annotation"), shiny::span("eggNOG output plus GO and KEGG annotation tables")),
-        shiny::div(class = "pv-schema-row", shiny::tags$code("analysis_results"), shiny::span("Outputs retained independently for each analytical stage")),
-        shiny::div(class = "pv-schema-row", shiny::tags$code("process_info"), shiny::span("Parameters, execution time, history, and active stage"))
-      )
-    ),
-    shiny::div(
-      class = "pv-source-band",
-      shiny::tags$strong("Input ecosystem"),
-      lapply(
-        c("MaxQuant", "Proteome Discoverer", "DIA-NN", "Spectronaut", "FragPipe", "Skyline", "OpenMS", "Custom matrix"),
-        function(source) shiny::span(source)
-      )
+      class = "pv-home-actions",
+      route("New project", "folder-plus", "New project", "Start with an example or your own files.",
+            "Project dataset and sample information"),
+      route("Data input", "table", "Data input", "Import a protein table or expression matrix.",
+            "Tabular proteomics results can be imported here. MaxQuant Output Preparation is available under Pre-processing for MaxQuant projects."),
+      route("Save and restore", "clock", "Resume project", "Continue from a saved checkpoint.",
+            "Open Save and restore")
     )
   )
 }
