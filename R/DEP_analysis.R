@@ -1277,7 +1277,9 @@ DEP_analysis_server <- function(id, shared_state) {
           stop("Step6 normalized ProtVis_dataset is unavailable.")
         }
 
-        rv$sample_info <- step6$sample_info
+        rv$sample_info <- if (isTRUE(step6$metadata$reporter_example)) {
+          .protvis_dep_restore_demo_groups(step6$sample_info)
+        } else step6$sample_info
         rv$normalized_matrix <- numeric_matrix(step6$expression_data)
         rv$step4_dataset <- step4
         rv$step6_dataset <- step6
@@ -1348,15 +1350,23 @@ DEP_analysis_server <- function(id, shared_state) {
     })
 
     shiny::observeEvent(input$use_demo_data, {
-      rv$compare_data <- paper_pairs()
-      reset_dep()
-      missing <- setdiff(unlist(rv$compare_data, use.names = FALSE), rv$sample_info$group)
-      if (length(missing)) {
+      if (!isTRUE(rv$load_success)) {
+        shiny::showNotification("Click LOAD DATA before applying demo comparisons.", type = "warning")
+        return(invisible(NULL))
+      }
+      info <- .protvis_dep_restore_demo_groups(rv$step6_dataset$sample_info)
+      pairs <- .protvis_dep_paper_pairs(info$group, info)
+      if (is.null(pairs) || !length(info$group)) {
         shiny::showNotification(
-          paste("Demo comparisons loaded. Missing sample groups:", paste(missing, collapse = ", ")),
+          "Cannot verify all five pairs. Check sample IDs and groups in Sample Info. Current comparisons kept.",
           type = "warning", duration = 10
         )
+        return(invisible(NULL))
       }
+      rv$sample_info <- info
+      rv$compare_data <- pairs
+      reset_dep(clear_shared = FALSE)
+      shiny::showNotification("Five B73 vs Y12 comparisons loaded.", type = "message")
     }, ignoreInit = TRUE)
 
     output$hot_compare <- rhandsontable::renderRHandsontable({
@@ -1378,12 +1388,14 @@ DEP_analysis_server <- function(id, shared_state) {
       } else {
         as.data.frame(readxl::read_excel(input$compare_file$datapath))
       }
+      if (!is.null(rv$step6_dataset)) rv$sample_info <- rv$step6_dataset$sample_info
       rv$compare_data <- df
       reset_dep()
     }, ignoreInit = TRUE)
 
     shiny::observeEvent(input$apply_paste, {
       shiny::req(nzchar(input$paste_data %||% ""))
+      if (!is.null(rv$step6_dataset)) rv$sample_info <- rv$step6_dataset$sample_info
       rv$compare_data <- utils::read.table(
         text = input$paste_data,
         sep = "\t",
@@ -2371,4 +2383,33 @@ DEP_analysis_server <- function(id, shared_state) {
     pairs[[name]] <- groups[index]
   }
   pairs
+}
+
+# Restore labels only in the DEP view. Require a one-to-one match to the
+# complete study design, independent of row order. Never infer from row counts.
+.protvis_dep_restore_demo_groups <- function(info) {
+  design <- .pv_pub_design()
+  if (!is.data.frame(info) || nrow(info) != nrow(design) ||
+      !("sample_id" %in% names(info)) || anyNA(info$sample_id) ||
+      anyDuplicated(info$sample_id)) return(info)
+  if (length(info$group) && !is.null(.protvis_dep_paper_pairs(info$group, info)) &&
+      length(unique(info$group)) == 10L && all(table(info$group) == 3L)) return(info)
+
+  sample_key <- function(x) {
+    x <- trimws(as.character(x))
+    stage <- sub("_[123]$", "", x)
+    paste0(.protvis_dep_paper_key(stage), substring(x, nchar(stage) + 1L))
+  }
+  mapping <- NULL
+  for (field in intersect(c("sample_id", "maxquant_id", "channel"), names(info))) {
+    ids <- trimws(as.character(info[[field]]))
+    idx <- match(sample_key(ids), sample_key(design$sample_id))
+    if (anyNA(idx)) idx <- match(sub("^X(?=[1-5]_)", "", ids, perl = TRUE), design$channel)
+    if (anyNA(idx) || anyDuplicated(idx)) next
+    labels <- design$group[idx]
+    if (!is.null(mapping) && !identical(mapping, labels)) return(info)
+    mapping <- labels
+  }
+  if (!is.null(mapping)) info$group <- mapping
+  info
 }
