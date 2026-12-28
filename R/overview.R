@@ -421,7 +421,6 @@ overview_ui <- function(id) {
             "Data source",
             choices = c(
               "Automatic" = "auto",
-              "B73/Y12 precursor MS1 intensity (Figure 4D)" = "precursor",
               "Active expression matrix" = "active"
             ),
             selected = "auto"
@@ -471,9 +470,9 @@ overview_ui <- function(id) {
               "Run Cumulative Abundance",
               class = "btn-primary pv-run-button"
             ),
-            shiny::downloadButton(
-              ns("cum_download_pdf"),
-              "Download PDF"
+            shiny::conditionalPanel(
+              "output.cum_ready === 'yes'", ns = ns,
+              shiny::downloadButton(ns("cum_download_pdf"), "Download PDF")
             )
           )
 
@@ -523,10 +522,13 @@ overview_ui <- function(id) {
               shiny::plotOutput(ns("qc_cv_plot"), height = "350px")
             )
           ),
-          bslib::card(
-            bslib::card_header("Cumulative protein abundance"),
-            bslib::card_body(
-              shiny::plotOutput(ns("cum_abundance_plot"), height = "380px")
+          shiny::conditionalPanel(
+            "output.cum_ready === 'yes'", ns = ns,
+            bslib::card(
+              bslib::card_header("Cumulative protein abundance"),
+              bslib::card_body(
+                shiny::plotOutput(ns("cum_abundance_plot"), height = "380px")
+              )
             )
           )
         )
@@ -2023,8 +2025,7 @@ overview_server <- function(id, shared_state) {
 
     paper_source <- shiny::reactive({
       source <- input$cum_source %||% "auto"
-      identical(source, "precursor") ||
-        (identical(source, "auto") && .pv_example(shared_state$dataset))
+      identical(source, "auto") && .pv_example(shared_state$dataset)
     })
     output$paper_source <- shiny::renderText(if (paper_source()) "yes" else "no")
     shiny::outputOptions(output, "paper_source", suspendWhenHidden = FALSE)
@@ -2340,16 +2341,16 @@ overview_server <- function(id, shared_state) {
       compute_cum_abundance_curves(show_warning = TRUE)
     })
 
-    shiny::observe({
-      paper_source()
-      input$cum_mode
-      ds_obs <- base::tryCatch(shared_state$dataset, error = function(e) NULL); nc_obs <- base::tryCatch(if (base::isS4(ds_obs)) methods::slot(ds_obs, "analysis_results")$noise_correction$corrected else ds_obs$analysis_results$noise_correction$corrected, error = function(e) NULL)
-      expr_obs <- base::tryCatch(if (base::isS4(ds_obs)) methods::slot(ds_obs, "expression_data") else ds_obs$expression_data, error = function(e) NULL)
-      rv$transformed_matrix
-      rv$normalized_matrix
-      rv$sample_info
-      if (!base::is.null(nc_obs) || !base::is.null(expr_obs) || !base::is.null(rv$transformed_matrix) || !base::is.null(rv$normalized_matrix)) base::tryCatch(compute_cum_abundance_curves(show_warning = FALSE), error = function(e) NULL)
+    # Invalidate stale plots without starting a calculation on load or input changes.
+    shiny::observeEvent(list(shared_state$dataset, input$cum_source, input$cum_mode), {
+      rv$cum_curves <- NULL
+      rv$cum_error <- NULL
+    }, priority = 10)
+
+    output$cum_ready <- shiny::renderText({
+      if (!is.null(rv$cum_curves) && nrow(rv$cum_curves) > 0L) "yes" else "no"
     })
+    shiny::outputOptions(output, "cum_ready", suspendWhenHidden = FALSE)
 
     output$cum_abundance_plot <- shiny::renderPlot({
       shiny::validate(
