@@ -217,7 +217,7 @@ DEP_analysis_ui <- function(id) {
       ),
 
       bslib::card(
-        height = "760px",
+        fill = FALSE,
         bslib::card_header("Data Preview"),
         bslib::navset_card_tab(
           full_screen = TRUE,
@@ -244,7 +244,7 @@ DEP_analysis_ui <- function(id) {
           ),
           bslib::nav_panel(
             "DEP result",
-            shiny::uiOutput(ns("dynamic_dep_tabs"))
+            shiny::uiOutput(ns("dynamic_dep_tabs"), class = "pv-dep-results-wrap")
           ),
           bslib::nav_panel(
             "DEP summary",
@@ -962,10 +962,12 @@ DEP_analysis_ui <- function(id) {
 
   ggplot2::ggplot(
     counts,
-    ggplot2::aes(x = "", y = Protein_number, fill = Direction)
+    ggplot2::aes(x = Direction, y = Protein_number, fill = Direction)
   ) +
-    ggplot2::geom_col(colour = "black", linewidth = 0.3) +
-    ggplot2::coord_flip() +
+    ggplot2::geom_col(width = 0.65) +
+    ggplot2::geom_text(ggplot2::aes(label = Protein_number), vjust = -0.45) +
+    ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = c(0, 0.12))) +
+    ggplot2::guides(fill = "none") +
     ggplot2::scale_fill_manual(values = c(
       "Upregulated" = up,
       "Not significant" = ns,
@@ -1115,8 +1117,7 @@ DEP_analysis_server <- function(id, shared_state) {
       dep_params = .protvis_dep_recommended_defaults(),
       load_success = FALSE,
       dep_ready = FALSE,
-      dep_has_run = FALSE,
-      volcano_baseline = list()
+      dep_has_run = FALSE
     )
 
     reset_dep <- function(clear_shared = TRUE) {
@@ -1131,7 +1132,6 @@ DEP_analysis_server <- function(id, shared_state) {
       rv$evidence_summary <- data.frame()
       rv$dep_ready <- FALSE
       rv$dep_has_run <- FALSE
-      rv$volcano_baseline <- list()
       shinyWidgets::updateProgressBar(
         session = session,
         id = "dep_progress",
@@ -1535,7 +1535,6 @@ DEP_analysis_server <- function(id, shared_state) {
       rv$dep_params <- params
       rv$dep_results <- list()
       rv$presence_absence <- list()
-      rv$volcano_baseline <- list()
       rv$dep_ready <- FALSE
       rv$dep_has_run <- TRUE
 
@@ -1690,8 +1689,6 @@ DEP_analysis_server <- function(id, shared_state) {
           }
 
           rv$dep_results[[key]] <- result
-          rv$volcano_baseline[[paste0("show_volcano_", i)]] <-
-            input[[paste0("show_volcano_", i)]] %||% 0
         }
         shiny::setProgress(1)
         shinyWidgets::updateProgressBar(
@@ -1790,7 +1787,7 @@ DEP_analysis_server <- function(id, shared_state) {
             } else {
               "Built-in DEP workflow"
             },
-            " completed. Volcano plots remain unloaded until SHOW VOLCANO is clicked."
+            " completed. Select Volcano plot in DEP result to view individual proteins."
           )
         } else {
           "No comparison produced a valid DEP result."
@@ -1880,15 +1877,12 @@ DEP_analysis_server <- function(id, shared_state) {
         if (is.null(rv$dep_results[[key]])) return(NULL)
 
         table_id <- paste0("dep_table_", i)
-        volcano_id <- paste0("volcano_plot_", i)
+        plot_id <- paste0("dep_plot_", i)
+        type_id <- paste0("dep_plot_type_", i)
         heatmap_id <- paste0("heatmap_", i)
-        bar_id <- paste0("bar_dep_", i)
         presence_id <- paste0("presence_absence_", i)
         presence_count_id <- paste0("presence_count_", i)
-        show_id <- paste0("show_volcano_", i)
-        volcano_download_id <- paste0("download_volcano_", i)
         heatmap_download_id <- paste0("download_heatmap_", i)
-        bar_download_id <- paste0("download_bar_", i)
         presence_download_id <- paste0("download_presence_absence_", i)
         presence_count_download_id <- paste0(
           "download_presence_count_", i
@@ -1983,37 +1977,33 @@ DEP_analysis_server <- function(id, shared_state) {
           }
         )
 
-        output[[volcano_id]] <- shiny::renderPlot({
-          baseline <- rv$volcano_baseline[[show_id]] %||% 0
-          shiny::validate(
-            shiny::need(
-              (input[[show_id]] %||% 0) > baseline,
-              "Volcano plot is not rendered by default because large result sets can be slow. Click SHOW VOLCANO."
-            )
-          )
-          print(.protvis_dep_volcano_plot(
-            rv$dep_results[[key]],
-            rv$dep_params,
-            up = input[[paste0("color_up_", i)]] %||% "#d62728",
-            down = input[[paste0("color_down_", i)]] %||% "#1f77b4",
-            ns = input[[paste0("color_ns_", i)]] %||% "#7f7f7f"
-          ))
-        })
-
-        output[[volcano_download_id]] <- shiny::downloadHandler(
-          filename = function() paste0("Volcano_", key, ".pdf"),
-          content = function(file) {
-            plot <- .protvis_dep_volcano_plot(
-              rv$dep_results[[key]],
-              rv$dep_params,
+        is_volcano <- shiny::reactive(identical(input[[type_id]], "volcano"))
+        comparison_plot <- shiny::reactive({
+          result <- shiny::req(rv$dep_results[[key]])
+          if (is_volcano()) {
+            .protvis_dep_volcano_plot(
+              result, rv$dep_params,
               up = input[[paste0("color_up_", i)]] %||% "#d62728",
               down = input[[paste0("color_down_", i)]] %||% "#1f77b4",
               ns = input[[paste0("color_ns_", i)]] %||% "#7f7f7f"
             )
+          } else {
+            .protvis_dep_count_plot(
+              result, title = .protvis_dep_stage_label(g1),
+              up = input[[paste0("bar_up_", i)]] %||% "#FA8072",
+              down = input[[paste0("bar_down_", i)]] %||% "#90EE90",
+              ns = input[[paste0("bar_ns_", i)]] %||% "#B3B3B3"
+            )
+          }
+        })
+        output[[plot_id]] <- shiny::renderPlot(print(comparison_plot()))
+        output[[paste0("download_", plot_id)]] <- shiny::downloadHandler(
+          filename = function() paste0(if (is_volcano()) "Volcano_" else "DEP_count_", key, ".pdf"),
+          content = function(file) {
             ggplot2::ggsave(
-              file, plot = plot, device = "pdf",
-              width = input[[paste0("volcano_width_", i)]] %||% 8,
-              height = input[[paste0("volcano_height_", i)]] %||% 6,
+              file, plot = comparison_plot(), device = "pdf",
+              width = input[[paste0("plot_width_", i)]] %||% 8,
+              height = input[[paste0("plot_height_", i)]] %||% 6,
               units = "in"
             )
           }
@@ -2103,90 +2093,53 @@ DEP_analysis_server <- function(id, shared_state) {
           }
         )
 
-        output[[bar_id]] <- shiny::renderPlot({
-          print(.protvis_dep_count_plot(
-            rv$dep_results[[key]],
-            title = .protvis_dep_stage_label(g1),
-            up = input[[paste0("bar_up_", i)]] %||% "#FA8072",
-            ns = input[[paste0("bar_ns_", i)]] %||% "#B3B3B3",
-            down = input[[paste0("bar_down_", i)]] %||% "#90EE90"
-          ))
-        })
-
-        output[[bar_download_id]] <- shiny::downloadHandler(
-          filename = function() paste0("DEP_count_", key, ".pdf"),
-          content = function(file) {
-            plot <- .protvis_dep_count_plot(
-              rv$dep_results[[key]],
-              title = .protvis_dep_stage_label(g1),
-              up = input[[paste0("bar_up_", i)]] %||% "#FA8072",
-              ns = input[[paste0("bar_ns_", i)]] %||% "#B3B3B3",
-              down = input[[paste0("bar_down_", i)]] %||% "#90EE90"
-            )
-            ggplot2::ggsave(
-              file, plot = plot, device = "pdf",
-              width = input[[paste0("bar_width_", i)]] %||% 7,
-              height = input[[paste0("bar_height_", i)]] %||% 4.5,
-              units = "in"
-            )
-          }
-        )
-
         bslib::nav_panel(
           paste(g1, "vs", g2),
-          bslib::layout_column_wrap(
-            width = 1/2,
-            gap = "1rem",
+          shiny::div(
+            class = "pv-dep-results",
             bslib::card(
-              height = "560px",
-              bslib::card_header(paste("Evidence 1 · Quantitative DEP table -", g1, "vs", g2)),
+              fill = FALSE,
+              bslib::card_header("Evidence 1 · Quantitative DEP table"),
               bslib::card_body(DT::DTOutput(ns(table_id)))
             ),
             bslib::card(
-              height = "560px",
-              bslib::card_header(paste("Evidence 1 · Quantitative volcano -", g1, "vs", g2)),
+              fill = FALSE,
+              bslib::card_header("Evidence 1 · Quantitative DEP plot"),
               bslib::card_body(
-                bslib::layout_sidebar(
-                  sidebar = bslib::sidebar(
-                    width = 240,
-                    shiny::actionButton(
-                      ns(show_id), "SHOW VOLCANO",
-                      class = "btn btn-primary fw-bold w-100"
-                    ),
-                    shiny::tags$small(
-                      "The volcano is intentionally lazy-rendered for large DEP result sets.",
-                      style = "color:#6c757d;"
-                    ),
-                    colourpicker::colourInput(
-                      ns(paste0("color_up_", i)),
-                      "Upregulated", "#d62728"
-                    ),
-                    colourpicker::colourInput(
-                      ns(paste0("color_down_", i)),
-                      "Downregulated", "#1f77b4"
-                    ),
-                    colourpicker::colourInput(
-                      ns(paste0("color_ns_", i)),
-                      "Not significant", "#7f7f7f"
-                    ),
-                    shiny::numericInput(
-                      ns(paste0("volcano_width_", i)),
-                      "PDF width", 8, min = 4, max = 20
-                    ),
-                    shiny::numericInput(
-                      ns(paste0("volcano_height_", i)),
-                      "PDF height", 6, min = 4, max = 20
-                    ),
-                    shiny::downloadButton(
-                      ns(volcano_download_id), "DOWNLOAD VOLCANO"
+                shiny::radioButtons(
+                  ns(type_id), NULL, inline = TRUE,
+                  choices = c("Bar chart" = "bar", "Volcano plot" = "volcano"),
+                  selected = "bar"
+                ),
+                shiny::plotOutput(ns(plot_id), height = "410px"),
+                shiny::tags$details(
+                  shiny::tags$summary("Plot settings"),
+                  shiny::conditionalPanel(
+                    sprintf("input.%s !== 'volcano'", type_id), ns = ns,
+                    shiny::div(class = "pv-dep-settings",
+                      colourpicker::colourInput(ns(paste0("bar_up_", i)), "Up", "#FA8072"),
+                      colourpicker::colourInput(ns(paste0("bar_ns_", i)), "Not significant", "#B3B3B3"),
+                      colourpicker::colourInput(ns(paste0("bar_down_", i)), "Down", "#90EE90")
                     )
                   ),
-                  shiny::plotOutput(ns(volcano_id), height = "430px")
-                )
+                  shiny::conditionalPanel(
+                    sprintf("input.%s === 'volcano'", type_id), ns = ns,
+                    shiny::div(class = "pv-dep-settings",
+                      colourpicker::colourInput(ns(paste0("color_up_", i)), "Up", "#d62728"),
+                      colourpicker::colourInput(ns(paste0("color_ns_", i)), "Not significant", "#7f7f7f"),
+                      colourpicker::colourInput(ns(paste0("color_down_", i)), "Down", "#1f77b4")
+                    )
+                  ),
+                  shiny::div(class = "pv-dep-settings",
+                    shiny::numericInput(ns(paste0("plot_width_", i)), "PDF width", 8, min = 4, max = 20),
+                    shiny::numericInput(ns(paste0("plot_height_", i)), "PDF height", 6, min = 3, max = 20)
+                  )
+                ),
+                shiny::downloadButton(ns(paste0("download_", plot_id)), "Download PDF")
               )
             ),
             bslib::card(
-              height = "560px",
+              class = "pv-dep-heatmap", fill = FALSE,
               bslib::card_header(paste("Evidence 1 · Quantitative heatmap -", g1, "vs", g2)),
               bslib::card_body(
                 bslib::layout_sidebar(
@@ -2218,40 +2171,7 @@ DEP_analysis_server <- function(id, shared_state) {
               )
             ),
             bslib::card(
-              height = "560px",
-              bslib::card_header(paste("Evidence 1 · Quantitative count -", g1, "vs", g2)),
-              bslib::card_body(
-                bslib::layout_sidebar(
-                  sidebar = bslib::sidebar(
-                    width = 240,
-                    colourpicker::colourInput(
-                      ns(paste0("bar_up_", i)), "Up", "#FA8072"
-                    ),
-                    colourpicker::colourInput(
-                      ns(paste0("bar_ns_", i)),
-                      "Not significant", "#B3B3B3"
-                    ),
-                    colourpicker::colourInput(
-                      ns(paste0("bar_down_", i)), "Down", "#90EE90"
-                    ),
-                    shiny::numericInput(
-                      ns(paste0("bar_width_", i)),
-                      "PDF width", 7, min = 4, max = 20
-                    ),
-                    shiny::numericInput(
-                      ns(paste0("bar_height_", i)),
-                      "PDF height", 4.5, min = 3, max = 20
-                    ),
-                    shiny::downloadButton(
-                      ns(bar_download_id), "DOWNLOAD DEP COUNT"
-                    )
-                  ),
-                  shiny::plotOutput(ns(bar_id), height = "430px")
-                )
-              )
-            ),
-            bslib::card(
-              height = "560px",
+              fill = FALSE,
               bslib::card_header(
                 paste(
                   "Evidence 2 · Retained detected/undetected proteins -",
@@ -2279,7 +2199,7 @@ DEP_analysis_server <- function(id, shared_state) {
               )
             ),
             bslib::card(
-              height = "560px",
+              fill = FALSE,
               bslib::card_header(
                 paste(
                   "All retained proteins · Differential analysis count -",
