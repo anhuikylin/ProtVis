@@ -525,7 +525,10 @@ overview_ui <- function(id) {
           shiny::conditionalPanel(
             "output.cum_ready === 'yes'", ns = ns,
             bslib::card(
-              bslib::card_header("Cumulative protein abundance"),
+              bslib::card_header(
+                "Cumulative protein abundance",
+                shiny::textOutput(ns("cum_origin"), inline = TRUE)
+              ),
               bslib::card_body(
                 shiny::plotOutput(ns("cum_abundance_plot"), height = "380px")
               )
@@ -2025,9 +2028,10 @@ overview_server <- function(id, shared_state) {
 
     paper_source <- shiny::reactive({
       source <- input$cum_source %||% "auto"
-      identical(source, "auto") && .pv_example(shared_state$dataset)
+      if (!identical(source, "auto")) return(FALSE)
+      .pv_figure4d_source(shared_state$dataset)
     })
-    output$paper_source <- shiny::renderText(if (paper_source()) "yes" else "no")
+    output$paper_source <- shiny::renderText(if (isTRUE(paper_source())) "yes" else "no")
     shiny::outputOptions(output, "paper_source", suspendWhenHidden = FALSE)
     paper_curves <- shiny::reactive(.pv_figure4d_curves())
 
@@ -2168,6 +2172,9 @@ overview_server <- function(id, shared_state) {
 
     compute_cum_abundance_curves <- function(show_warning = FALSE) { base::tryCatch({
       rv$cum_error <- NULL
+      if (is.na(paper_source())) {
+        stop("B73/Y12 samples detected but the study proteins could not be verified. Reload Maxquant_Export.xlsx or select Active expression matrix.", call. = FALSE)
+      }
       if (paper_source()) {
         rv$cum_curves <- paper_curves()
         return(invisible(NULL))
@@ -2347,6 +2354,12 @@ overview_server <- function(id, shared_state) {
       rv$cum_error <- NULL
     }, priority = 10)
 
+    output$cum_origin <- shiny::renderText({
+      shiny::req(rv$cum_curves)
+      if (identical(rv$cum_curves$type[[1L]], "precursor"))
+        " · Figure 4D · 6 precursor MS1 channels"
+      else " · Active expression matrix"
+    })
     output$cum_ready <- shiny::renderText({
       if (!is.null(rv$cum_curves) && nrow(rv$cum_curves) > 0L) "yes" else "no"
     })
@@ -2386,6 +2399,41 @@ overview_server <- function(id, shared_state) {
       }
     )
   })
+}
+
+# Restored matrices may lack reporter_example. Require the full sample design
+# and an exact study protein set before substituting the separate MS1 data.
+.pv_figure4d_source <- function(d) {
+  if (is.null(d)) return(FALSE)
+  if (.pv_example(d)) return(TRUE)
+  m <- d$expression_data
+  design <- .pv_pub_design()
+  if (!identical(ncol(m), nrow(design))) return(FALSE)
+  key <- function(x) {
+    x <- trimws(as.character(x))
+    stage <- sub("_[123]$", "", x)
+    paste0(.protvis_dep_paper_key(stage), substring(x, nchar(stage) + 1L))
+  }
+  matches <- function(x) {
+    length(x) == nrow(design) &&
+      (setequal(key(x), key(design$sample_id)) ||
+       setequal(sub("^X", "", x), design$channel))
+  }
+  info <- d$sample_info
+  if (!any(vapply(list(colnames(m), info$sample_id, info$maxquant_id, info$channel),
+                  matches, logical(1)))) return(FALSE)
+
+  # Maxquant_Export.xlsx at import, after correction and after reverse removal.
+  expected <- c("12300" = "00935aa3476c9bc231b2739906faa5f1",
+                "11051" = "0150e50497f8316b89a75d8d07ccf2ce",
+                "11050" = "36d8fd5457c02a157425736e643f453a")
+  checksum <- expected[as.character(nrow(m))]
+  if (is.na(checksum) || is.null(rownames(m))) return(NA)
+  path <- tempfile()
+  on.exit(unlink(path), add = TRUE)
+  ids <- sort(rownames(m), method = "radix")
+  writeBin(charToRaw(paste(ids, collapse = "\n")), path)
+  if (tools::md5sum(path) == checksum) TRUE else NA
 }
 
 # Figure 4D uses six raw MS1 channels, independently ranked before accumulation.
