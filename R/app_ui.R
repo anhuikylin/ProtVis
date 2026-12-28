@@ -1222,7 +1222,8 @@ app_ui <- function(request) {
           data_input_ui("data_input")
         ),
         bslib::nav_panel(
-          "Within-group Processing",
+          "Noise correction",
+          value = "Within-group Processing",
           icon = bsicons::bs_icon("soundwave"),
           .pv_results_ui("noise_correction", correct_noise_ui("correct_noise"))
         ),
