@@ -23,6 +23,16 @@
 #' @export
 data_imputation_ui <- function(id) {
   ns <- shiny::NS(id)
+  preview <- function(title, content, table = FALSE) {
+    shiny::div(
+      class = "card pv-preview-card",
+      shiny::div(class = "card-header", title),
+      shiny::div(
+        class = if (table) "pv-imputation-content pv-imputation-table" else "pv-imputation-content",
+        content
+      )
+    )
+  }
 
   shiny::tagList(
     shinyjs::useShinyjs(),
@@ -123,44 +133,38 @@ data_imputation_ui <- function(id) {
 
         shiny::tabPanel(
           title = "Visualize missing values",
-          bslib::layout_column_wrap(
-            width = 1 / 2,
-            height = 600,
-
-            bslib::card(
-              class = "pv-preview-card",
-              height = "800px",
-              bslib::card_header("Original Data"),
-              bslib::card_body(
-                DT::DTOutput(ns("originalData"))
-              )
-            ),
-
-            bslib::card(
-              class = "pv-preview-card",
-              height = "800px",
-              bslib::card_header("Original Data Visualization"),
-              bslib::card_body(
-                shiny::plotOutput(ns("originalPlot"))
-              )
-            ),
-
-            bslib::card(
-              class = "pv-preview-card",
-              height = "800px",
-              bslib::card_header("Imputed Data"),
-              bslib::card_body(
-                DT::DTOutput(ns("imputedData"))
-              )
-            ),
-
-            bslib::card(
-              class = "pv-preview-card",
-              height = "800px",
-              bslib::card_header("Imputed Data Visualization"),
-              bslib::card_body(
-                shiny::plotOutput(ns("imputedPlot"))
-              )
+          shiny::tags$style(shiny::HTML("
+            .pv-imputation-grid {
+              display: grid;
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+              gap: 1rem;
+              align-items: stretch;
+            }
+            .pv-imputation-grid > .card {
+              min-width: 0;
+              margin-bottom: 0;
+            }
+            .pv-imputation-content {
+              min-width: 0;
+              padding: 1rem;
+              overflow: auto;
+            }
+            .pv-imputation-table {
+              max-height: 32rem;
+              contain: inline-size;
+            }
+            @container (max-width: 56rem) {
+              .pv-imputation-grid { grid-template-columns: minmax(0, 1fr); }
+            }
+          ")),
+          shiny::div(
+            style = "container-type: inline-size; min-width: 0;",
+            shiny::div(
+              class = "pv-imputation-grid",
+              preview("Original Data", DT::DTOutput(ns("originalData")), table = TRUE),
+              preview("Original Data Visualization", shiny::plotOutput(ns("originalPlot"))),
+              preview("Imputed Data", DT::DTOutput(ns("imputedData")), table = TRUE),
+              preview("Imputed Data Visualization", shiny::plotOutput(ns("imputedPlot")))
             )
           )
         )
