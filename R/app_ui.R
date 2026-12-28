@@ -1154,11 +1154,19 @@ protvis_homepage <- function() {
 #' @export
 #'
 app_ui <- function(request) {
+  version <- .protvis_package_version()
   shiny::tagList(
     shinyjs::useShinyjs(),
     golem_add_external_resources(),
     bslib::page_navbar(
-      title = "ProtVis", id = "protvis_nav",
+      title = shiny::tags$span(
+        "ProtVis",
+        shiny::tags$small(
+          style = "margin-left: .35rem; font-size: .7em; font-weight: 500;",
+          if (identical(version, "development")) "dev" else paste0("v", version)
+        )
+      ),
+      id = "protvis_nav",
       theme = bslib::bs_theme(
         version = 5,
         # Flat modern theme (no Lumen bevels)
