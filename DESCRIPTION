@@ -10,7 +10,7 @@ Description: ProtVis is an interactive visualization tool designed for exploring
     and presenting proteomics data in an intuitive and user-friendly manner.
 License: MIT + file LICENSE
 Encoding: UTF-8
-LazyData: false
+Depends: R (>= 4.1.0)
 StagedInstall: true
 RoxygenNote: 7.3.3
 Imports:
