@@ -439,7 +439,7 @@ project_init_server <- function(id, shared_state) {
       path <- shared_state$raw_directory
       if (is.null(path) || !nzchar(path)) "No mzML directory selected" else path
     })
-    # Show the provenance URL immediately for the selected built-in example;
+    # Show the provenance link immediately for the selected built-in example;
     # this is intentionally rendered in Project init as well as the canonical
     # ProtVis_dataset page because most users choose examples here first.
     output$builtin_provenance <- shiny::renderUI({
@@ -459,7 +459,7 @@ project_init_server <- function(id, shared_state) {
         shiny::tags$a(
           href = row$reference[[1L]],
           target = "_blank", rel = "noopener noreferrer",
-          row$reference[[1L]]
+          "View data source"
         )
       )
     })
