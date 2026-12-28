@@ -23,3 +23,34 @@ test_that("multiple GSEA curves retain their comparison and pathway identities",
   expect_identical(summary$Comparison, rep("Shoot_VE-V2", 3))
   expect_identical(summary$Pathway, unname(.pf_terms))
 })
+
+test_that("study GSEA pairs stages without mixing in recalculated results", {
+  stages <- c("Shoot_VE-V2", "Shoot_V4-V8")
+  full <- paste0("B73_", stages, "_vs_Y12_", stages)
+  expect_identical(.protvis_gsea_stage(full), stages)
+  wrong <- "B73_Shoot_VE-V2_vs_Y12_Shoot_V4-V8"
+  expect_identical(.protvis_gsea_stage(wrong), wrong)
+  results <- list()
+  for (st in rev(stages)) for (term in names(.pf_terms)) {
+    results[[paste(st, term)]] <- list(
+      archive = list(stage = st, term = term, study = TRUE, pathway = .pf_terms[[term]]),
+      fgsea_result = data.frame(size = 2L, ES = -.45, NES = -1.31, pval = .00616),
+      rank_tbl = data.frame(position = 1:5, rank_metric = 2:-2,
+                            in_pathway = c(TRUE,FALSE,FALSE,TRUE,FALSE),
+                            running_ES = c(.1,0,-.45,-.1,0)))
+  }
+  expect_null(.protvis_gsea_summary_panel(results[-1]))
+  results$other <- results[[1]]
+  results$other$archive$study <- FALSE
+  tab <- .protvis_gsea_summary_panel(results)
+  expect_identical(tab$stage, rep(stages, 3))
+  expect_identical(.pf_gsea_p(c(.006159877,.01029979,.049439,.032679)),
+                   c("0.0062","0.0103","0.049","0.033"))
+  pages <- .protvis_gsea_pages(results)
+  expect_identical(unname(lengths(pages)), c(2L,2L,2L,1L))
+  expect_identical(names(pages[[1]]), stages)
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off())
+  .pf_draw_table(tab)
+  for (page in pages) .pf_gsea_plot(page, isTRUE(page[[1]]$archive$study))
+})

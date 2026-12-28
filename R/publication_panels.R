@@ -121,24 +121,47 @@
 
 .pf_terms <- c(map00940="Phenylpropanoid biosynthesis",M00039="Monolignol biosynthesis",M00137="Flavanone biosynthesis")
 
+.pf_gsea_p <- function(p) {
+  ifelse(!is.finite(p), "NA", ifelse(p < .02, sprintf("%.4f", p), sprintf("%.3f", p)))
+}
+
+# Draw in manuscript coordinates, preserving the same aspect on screen and PDF.
+.pf_gsea_canvas <- function(w,h) {
+  .pf_canvas(c(0,w),c(0,h))
+  scale <- min(graphics::par("pin") / c(w,h))
+  graphics::plot.window(c(0,w),c(0,h),asp=1)
+  graphics::par(cex=scale*72/graphics::par("ps")*14, family="sans")
+  scale*96
+}
+
 .pf_draw_table <- function(s) {
-  .pf_canvas(c(0,100),c(0,10))
-  graphics::text(1,9.4,"5D    Shoot proteome enrichment",adj=0,font=2,cex=1.18)
-  cols <- c(1,36,49,60,70,80,93)
-  showrow <- function(y,v,bold=FALSE) {
-    for (i in seq_along(cols)) graphics::text(cols[i],y,v[i],adj=if(i==1)0 else .5,
-      font=if(bold)2 else 1,cex=.9)
+  old <- graphics::par(no.readonly=TRUE)
+  on.exit(graphics::par(old))
+  lw <- .pf_gsea_canvas(980,184)
+  s <- s[order(match(s$term,names(.pf_terms)),match(s$stage,c("Shoot_VE-V2","Shoot_V4-V8"))),]
+  graphics::text(12,169,"D",font=2,cex=1.5)
+  graphics::text(529,169,"Proteome GSEA summary across developmental stages",font=2,cex=1.14)
+  x <- c(91,375,474,589,677,775,892)
+  row <- function(y,v,bold=FALSE) {
+    graphics::text(x[1],y,v[1],adj=0,font=if(bold)2 else 1,cex=1.08)
+    graphics::text(x[-1],y,v[-1],font=if(bold)2 else 1,cex=1.08)
   }
-  showrow(8.35,c("Pathway","Stage","Bg / Hits","ES","NES","P","Side"),TRUE)
+  row(145,c("Pathway","Stage","Bg / Hits","ES","NES","P-value","Enrichment"),TRUE)
+  graphics::segments(82,c(156,134,26),974,c(156,134,26),lwd=lw*c(2,1,2))
+  graphics::segments(82,c(98,62),974,c(98,62),col="grey80",lwd=lw)
   for (i in seq_len(nrow(s))) {
     z <- s[i,]
-    showrow(8.35-i,c(.pf_terms[z$term],sub("Shoot_","",z$stage),
-      paste(z$background,z$hits,sep="/"),sprintf("%+.3f",z$ES),sprintf("%+.2f",z$NES),
-      if(is.na(z$P))"NA" else sprintf("%.4f",z$P),if(z$ES>0)"B73" else "Y12"))
+    sig <- isTRUE(z$P < .05)
+    y <- 143-18*i
+    if (!duplicated(s$term)[i])
+      graphics::text(x[1],y-9,.pf_terms[[z$term]],adj=0,font=if(sig)2 else 1,cex=1.08)
+    row(y,c("",sub("Shoot_","",z$stage),paste(z$background,z$hits,sep=" / "),
+            sprintf("%+.3f",z$ES),sprintf("%+.2f",z$NES),"",""))
+    side <- if (!is.finite(z$P)) "NA" else if (!sig) "Not significant" else
+      if (z$ES>0) "B73-enriched" else "Y12-enriched"
+    graphics::text(x[6:7],y,c(.pf_gsea_p(z$P),side),font=if(sig)2 else 1,cex=1.08)
+    if (sig) graphics::text(x[6]+39,y,if(z$P < .01) "**" else "*",font=2)
   }
-  graphics::abline(h=c(8.94,7.87,1.8),lwd=.75)
-  graphics::text(1,1.15,"Side denotes score direction. Background sizes are study annotations.",adj=0,cex=.78)
-  graphics::text(1,.46,"Historical P uses all draws and the observed tail. Exploratory only. NA = permutations off.",adj=0,cex=.78)
 }
 
 .pf_tracks <- function(x,st) {
@@ -153,31 +176,96 @@
   z
 }
 
+# Figure 5E/F and S3 share a rank axis between the metric, hits and running ES.
 .pf_draw_gsea <- function(tracks,s,term,panel) {
-  graphics::par(mfrow=c(1,2),oma=c(1.6,0,2,0))
-  for (st in names(tracks)) {
+  items <- lapply(names(tracks),function(st) {
     d <- tracks[[st]]
     a <- s[s$stage==st & s$term==term,]
-    n <- nrow(d)
-    hit <- d$rank[d[[paste0(term,"_hit")]]]
-    graphics::par(mar=c(3.5,3.6,2,.8),mgp=c(2,.55,0),cex=1)
-    graphics::plot(NA,xlim=c(1,n),ylim=c(-.68,1.16),xaxs="i",yaxt="n",ylab="",bty="n",
-         xlab="Protein rank",main=gsub("_"," ",st),cex.main=1,cex.axis=.85)
-    graphics::axis(2,at=c(-.5,0,.5),las=1,cex.axis=.8)
-    graphics::mtext("Running ES",2,line=2.1,at=0,cex=.84)
-    graphics::abline(h=0,col="grey70",lty=2)
-    graphics::lines(d$rank,d[[term]],col="#197D65",lwd=1.5)
-    graphics::segments(hit,.64,hit,.76,lwd=.5)
-    ends <- round(seq(1,n+1,length.out=401))
-    avg <- vapply(1:400,function(i) mean(d$metric[ends[i]:(ends[i+1]-1)]),0.0)
-    graphics::rect(ends[-401],.92,ends[-1],.92+.13*avg/max(abs(d$metric)),
-         border=NA,col=ifelse(avg>=0,.pf_cols[1],.pf_cols[2]))
-    graphics::text(c(1,n),1.11,c("B73","Y12"),adj=.5,cex=.8,xpd=NA)
-    graphics::text(n/2,1.11,"log2FC",cex=.82)
-    graphics::text(n/2,-.62,sprintf("ES %.3f    NES %.2f    P %.4f",a$ES,a$NES,a$P),cex=.85)
+    list(archive=list(stage=st,term=term,pathway=.pf_terms[[term]]),
+         rank_tbl=data.frame(position=d$rank,rank_metric=d$metric,
+           in_pathway=d[[paste0(term,"_hit")]],running_ES=d[[term]]),
+         fgsea_result=data.frame(ES=a$ES,NES=a$NES,pval=a$P))
+  })
+  .pf_gsea_plot(items,study=TRUE)
+}
+
+.pf_gsea_plot <- function(items,study=FALSE) {
+  old <- graphics::par(c("mar","xaxs","yaxs","cex","family"))
+  on.exit(graphics::par(old))
+  first <- items[[1]]$archive
+  term <- first$term
+  supp <- study && identical(term,"map00940")
+  pair <- length(items)==2L
+  width <- if(pair) 980 else 655
+  height <- if(supp) 419 else if(pair) 323 else 370
+  lw <- .pf_gsea_canvas(width,height)
+  txt <- function(x,y,label,...) graphics::text(x,height-y,label,...)
+  seg <- function(x,y,x1,y1,l=1,...) graphics::segments(x,height-y,x1,height-y1,lwd=l*lw,...)
+  if (!supp) {
+    if (study) txt(13,21,if(term=="M00039") "E" else "F",font=2,cex=1.5)
+    .pf_text(width/2+35,height-16,first$pathway,width-90,font=2,cex=1.14)
   }
-  graphics::mtext(paste(panel,.pf_terms[term]),3,outer=TRUE,font=2,cex=1)
-  graphics::mtext("Historical all-draw P, observed tail (exploratory)",1,outer=TRUE,cex=.72)
+  strip <- grDevices::colorRampPalette(c("#D95338","#F4A582","#FFFFFF","#92C5DE","#2B7BBA"))(512)
+  for (i in seq_along(items)) {
+    z <- items[[i]]
+    t <- z$rank_tbl
+    score <- z$fgsea_result[1,]
+    n <- nrow(t)
+    x0 <- if(supp) c(66,550)[i] else c(92,562)[i]
+    w <- if(!pair) width-x0-12 else if(supp) 424 else 412
+    x <- function(v) x0+w*v/n
+    top <- if(supp) 23 else 47
+    bottom <- if(supp) 119 else if(pair) 109 else 130
+    lo <- if(supp) 141 else bottom+14
+    hi <- height-56
+    band <- top+(bottom-top)*.22
+    title <- gsub("_"," ",z$archive$stage)
+    if (supp) title <- paste(title,"(Proteome)")
+    .pf_text(x0+w/2,height-top+11,title,w-6,cex=1.06)
+    ticks <- if(study && n>=10000) seq(0,n,2500) else pretty(c(0,n),5)
+    ticks <- ticks[ticks>=0 & ticks<=n]
+    metric <- t$rank_metric
+    lim <- if(study) {if(supp) 11 else 8} else max(abs(metric),1)*1.1
+    my <- function(v) top+(bottom-top)*.55-v*(bottom-top)*.45/lim
+    mt <- if(study) c(-1,0,1)*if(supp) 10 else 5 else c(-1,0,1)*signif(lim*.7,1)
+    graphics::rasterImage(grDevices::as.raster(matrix(strip,1)),x0,height-band,x0+w,height-top)
+    seg(x(ticks),top,x(ticks),bottom,col="grey90",l=.8)
+    xx <- x(t$position)
+    graphics::polygon(c(x0,xx,x0+w),height-pmin(bottom,pmax(top,my(c(0,metric,0)))),col="#BDBDBD",border=NA)
+    seg(x0,my(0),x0+w,my(0))
+    seg(x0-5,my(mt),x0,my(mt))
+    seg(x(ticks),bottom,x(ticks),bottom+5)
+    graphics::rect(x0,height-bottom,x0+w,height-top,lwd=lw)
+    es <- t$running_ES
+    yl <- if(supp) c(-.44,.44) else c(-.62,.28)
+    if(!study || min(es)<yl[1] || max(es)>yl[2])
+      yl <- range(es,0)+c(-.16,.16)*max(.1,diff(range(es,0)))
+    ey <- function(v) hi-(hi-lo)*(v-yl[1])/diff(yl)
+    yt <- if(study) seq(-1,1,.2) else pretty(yl,5)
+    yt <- yt[yt>=yl[1] & yt<=yl[2]]
+    seg(x(ticks),lo,x(ticks),hi,col="grey90",l=.8)
+    seg(x0-5,ey(yt),x0,ey(yt))
+    if(i==1L) {
+      txt(x0-12,my(mt),mt,adj=1)
+      txt(x0-12,ey(yt),sprintf("%.1f",yt),adj=1)
+      txt(x0-43,(top+bottom)/2,if(supp) "Ranked list metric" else "Ranked metric",srt=90)
+      txt(x0-53,(lo+hi)/2,if(supp) "Running enrichment score" else "Running ES",srt=90)
+    }
+    seg(x0,ey(0),x0+w,ey(0),l=.8)
+    hits <- xx[t$in_pathway]
+    seg(hits,ey(0),hits,ey(0)-.095*(hi-lo),l=.95)
+    graphics::lines(xx,height-ey(es),col="#14783E",lwd=2.3*lw)
+    graphics::rect(x0,height-hi,x0+w,height-lo,lwd=lw)
+    seg(x(ticks),hi,x(ticks),hi+5)
+    txt(x(ticks),hi+19,ticks)
+    txt(x0+w/2,hi+39,"Rank in ordered gene list",cex=1.05)
+    groups <- if(study || grepl("B73.*Y12",z$archive$contrast %||% "")) c("B73","Y12") else c("Up","Down")
+    txt(x0+10,lo+15,groups[1],adj=0,font=2,col="#C12D2A",cex=1.05)
+    txt(x0+w-10,hi-17,groups[2],adj=1,font=2,col="#226F9C",cex=1.05)
+    txt(x0+10,hi-c(47,32,17),c(sprintf("ES = %+.3f",score$ES),
+        sprintf("NES = %+.2f",score$NES),paste("P =",.pf_gsea_p(score$pval))),adj=0)
+  }
+  invisible(NULL)
 }
 
 .pf_embed <- function(x) {
@@ -649,218 +737,54 @@
   invisible(NULL)
 }     
 
-.pf_gsea_one <- function(rank_vec, metric_vec, es_curve, hit_ranks, stats_row,
-                         stage_title, left_grp = "B73", right_grp = "Y12",
-                         show_ylab = TRUE, show_xlab = TRUE) {
-  n <- length(rank_vec)
-  max_m <- max(abs(metric_vec), na.rm = TRUE)
-  if (!is.finite(max_m) || max_m <= 0) max_m <- 1
-  y_lim_top <- if (max_m > 7) 10 else 6
-  strip_lo <- y_lim_top * 0.95
-  strip_hi <- y_lim_top * 1.48
-
-  # Top panel: Ranked metric + red-white-blue strip
-  graphics::par(mar = c(0.4, if (show_ylab) 4.0 else 1.8, 2.0, 0.8),
-                mgp = c(2.4, 0.6, 0), xaxs = "i", yaxs = "i")
-  graphics::plot(NA, xlim = c(0, n), ylim = c(-y_lim_top * 1.15, strip_hi),
-                 xaxt = "n", yaxt = "n", xlab = "", ylab = "", bty = "o")
-  grid_x <- seq(2500, n, by = 2500)
-  if (length(grid_x)) graphics::abline(v = grid_x, col = "#E5E7EB", lwd = 0.7)
-  y_ticks_top <- if (y_lim_top >= 10) c(-10, 0, 10) else c(-5, 0, 5)
-  graphics::axis(2, at = y_ticks_top, las = 1, cex.axis = 0.82)
-  graphics::axis(1, at = seq(0, n, by = 2500), labels = FALSE, tcl = -0.3)
-  if (show_ylab) graphics::mtext("Ranked metric", side = 2, line = 2.6, cex = 0.85)
-  graphics::mtext(stage_title, side = 3, line = 0.4, cex = 0.92)
-
-  # Downsample metric for fast polygon rendering
-  idx <- unique(round(seq(1, n, length.out = min(n, 800L))))
-  mx <- rank_vec[idx]
-  my <- pmin(pmax(metric_vec[idx], -y_lim_top * 1.1), strip_lo * 0.95)
-  graphics::polygon(c(mx[1L], mx, mx[length(mx)]), c(0, my, 0),
-                    col = "#BDBDBD", border = NA)
-  graphics::abline(h = 0, col = "black", lwd = 0.9)
-
-  # Red-white-blue gradient bar aligned to zero crossing
-  zero_pos <- which(metric_vec <= 0)[1L]
-  if (is.na(zero_pos)) zero_pos <- round(n / 2)
-  nb <- 200L
-  bx <- seq(0, n, length.out = nb + 1L)
-  mid_x <- (bx[-1L] + bx[-(nb + 1L)]) / 2
-  pos_pal <- grDevices::colorRampPalette(c("#D95338", "#F4A582", "#FFFFFF"))(101)
-  neg_pal <- grDevices::colorRampPalette(c("#FFFFFF", "#92C5DE", "#2B7BBA"))(101)
-  bar_cols <- vapply(mid_x, function(xx) {
-    if (xx <= zero_pos) {
-      f <- if (zero_pos > 1) xx / zero_pos else 1
-      pos_pal[1L + round(100 * pmin(pmax(f, 0), 1))]
-    } else {
-      f <- if (n > zero_pos) (xx - zero_pos) / (n - zero_pos) else 1
-      neg_pal[1L + round(100 * pmin(pmax(f, 0), 1))]
-    }
-  }, character(1L))
-  graphics::rect(bx[-(nb + 1L)], strip_lo, bx[-1L], strip_hi, col = bar_cols, border = NA)
-  graphics::box(lwd = 1.0)
-
-  # Bottom panel: Running ES + hit ticks + stats
-  es_min <- min(es_curve, 0, na.rm = TRUE)
-  es_max <- max(es_curve, 0, na.rm = TRUE)
-  if (es_min < -0.35 && es_max < 0.25) {
-    yl <- c(-0.62, 0.28)
-    yt <- c(-0.6, -0.4, -0.2, 0.0, 0.2)
-    tick_h <- 0.09
-  } else {
-    pad <- max(abs(c(es_min, es_max)), 0.35)
-    yl <- c(-max(0.45, pad * 1.25), max(0.42, pad * 1.35))
-    yt <- pretty(yl, n = 5)
-    tick_h <- diff(yl) * 0.10
-  }
-  graphics::par(mar = c(if (show_xlab) 3.4 else 1.4, if (show_ylab) 4.0 else 1.8, 0.3, 0.8),
-                mgp = c(2.2, 0.6, 0), xaxs = "i", yaxs = "i")
-  graphics::plot(NA, xlim = c(0, n), ylim = yl, xaxt = "n", yaxt = "n",
-                 xlab = "", ylab = "", bty = "o")
-  if (length(grid_x)) graphics::abline(v = grid_x, col = "#E5E7EB", lwd = 0.7)
-  graphics::axis(2, at = yt, las = 1, cex.axis = 0.82)
-  graphics::axis(1, at = seq(0, n, by = 2500), cex.axis = 0.82)
-  if (show_ylab) graphics::mtext("Running ES", side = 2, line = 2.6, cex = 0.85)
-  if (show_xlab) graphics::mtext("Rank in ordered gene list", side = 1, line = 2.2, cex = 0.85)
-
-  graphics::abline(h = 0, col = "black", lwd = 0.8)
-  if (length(hit_ranks)) {
-    graphics::segments(hit_ranks, 0, hit_ranks, tick_h, col = "black", lwd = 0.65)
-  }
-  graphics::lines(rank_vec, es_curve, col = "#1B7A3D", lwd = 2.0)
-
-  graphics::text(n * 0.03, yl[2L] - diff(yl) * 0.09, left_grp,
-                 col = "#C0392B", font = 2, adj = 0, cex = 0.92)
-  graphics::text(n * 0.97, yl[1L] + diff(yl) * 0.09, right_grp,
-                 col = "#1F6FA8", font = 2, adj = 1, cex = 0.92)
-
-  es_v <- as.numeric(stats_row$ES[1L])
-  nes_v <- as.numeric(stats_row$NES[1L])
-  p_v <- as.numeric(stats_row$P[1L])
-  fmt_p <- if (!is.finite(p_v)) "NA" else if (p_v < 0.01) sprintf("%.4f", p_v) else if (p_v < 0.02) sprintf("%.4f", p_v) else sprintf("%.3f", p_v)
-  stat_txt <- paste(
-    sprintf("ES = %+.3f", es_v),
-    sprintf("NES = %+.2f", nes_v),
-    paste0("P = ", fmt_p),
-    sep = "\n"
-  )
-  stat_txt <- gsub("= \\+-", "= -", stat_txt)
-  if (es_v < 0) stat_txt <- sub("ES = \\+", "ES = ", stat_txt)
-  if (nes_v < 0) stat_txt <- sub("NES = \\+", "NES = ", stat_txt)
-  graphics::text(n * 0.03, yl[1L] + diff(yl) * 0.22, stat_txt,
-                 adj = c(0, 0.5), cex = 0.84, lineheight = 1.15)
-  graphics::box(lwd = 1.0)
-}
-
-.pf_gsea_pub <- function(d, pathway = NULL, stage = "Both") {
+.pf_gsea_pub <- function(d, pathway = "ALL_6", stage = "Both") {
   r <- d$analysis_results
-  gsea <- r$enrichment$GSEA
-  if (is.null(gsea) || !length(gsea)) {
-    .pf_canvas(0:1, 0:1)
-    graphics::text(0.5, 0.5, "Run GSEA to display enrichment plots.")
-    return(invisible(NULL))
-  }
-  avail_stages <- names(gsea)
-  pref_stages <- c("Shoot_VE-V2", "Shoot_V4-V8")
-  avail_stages <- c(pref_stages[pref_stages %in% avail_stages], setdiff(avail_stages, pref_stages))
-  all_scores <- do.call(rbind, lapply(avail_stages, function(st) gsea[[st]]$scores))
-  avail_terms <- unique(as.character(all_scores$term))
-  pref_terms <- c("M00039", "M00137", "map00940")
-  avail_terms <- c(pref_terms[pref_terms %in% avail_terms], setdiff(avail_terms, pref_terms))
-  if (is.null(pathway) || !nzchar(pathway)){
-  pathway <- if (length(avail_terms) > 1L) "ALL_6" else avail_terms[1L]
-}
-  terms_to_plot <- if (identical(pathway, "ALL_6")) avail_terms else intersect(pathway, avail_terms)
-  if (!length(terms_to_plot)) terms_to_plot <- avail_terms[1L]
-
-  stages_to_plot <- if (identical(stage, "Both") || identical(pathway, "ALL_6")) {
-    avail_stages
-  } else {
-    intersect(stage, avail_stages)
-  }
-  if (!length(stages_to_plot)) stages_to_plot <- avail_stages
-
-  term_names <- c(
-    M00039 = "Monolignol biosynthesis",
-    M00137 = "Flavanone biosynthesis",
-    map00940 = "Phenylpropanoid biosynthesis"
-  )
-  get_metric <- function(st) {
-    dep_tbl <- r$differential_analysis$tables[[st]]
-    if (is.data.frame(dep_tbl) && all(c("ID", "logFC") %in% names(dep_tbl))) {
-      fc <- stats::setNames(as.numeric(dep_tbl$logFC), as.character(dep_tbl$ID))
-      o <- .pv_pub_order(fc)
-      return(list(ids = names(fc)[o], metric = unname(fc[o])))
+  dep <- r$differential_analysis
+  g <- r$enrichment$GSEA
+  study <- isTRUE(dep$legacy) && !identical(r$enrichment$tail,"Two-sided absolute ES / all draws")
+  stages <- names(g)
+  if (study) stages <- intersect(c("Shoot_VE-V2","Shoot_V4-V8"),stages)
+  if (!identical(stage,"Both")) stages <- intersect(stages,stage)
+  terms <- unique(unlist(lapply(g[stages],function(x) as.character(x$summary$term))))
+  if (study) terms <- intersect(c("M00039","M00137","map00940"),terms)
+  if (!identical(pathway,"ALL_6")) terms <- intersect(terms,pathway)
+  items <- list()
+  for (term in terms) for (st in stages) {
+    z <- g[[st]]
+    a <- z$summary[z$summary$term==term,,drop=FALSE]
+    if (!nrow(a)) next
+    fit <- dep$fits[[st]]
+    if (study) {
+      m <- as.matrix(d$expression_data)
+      m <- m[rownames(m) %in% fit$ID,dep$samples[[st]],drop=FALSE]+1
+      fc <- (m[,1]+m[,2]+m[,3])/3-(m[,4]+m[,5]+m[,6])/3
+      idx <- .pv_pub_order(fc)
+      ids <- rownames(m)[idx]
+    } else {
+      fit <- fit[is.finite(fit$logFC),]
+      fc <- fit$logFC
+      idx <- order(-fc,fit$ID,method="radix")
+      ids <- fit$ID[idx]
     }
-    n_c <- nrow(gsea[[st]]$curves)
-    list(ids = as.character(seq_len(n_c)), metric = seq(5, -5, length.out = n_c))
+    hits <- z$hits[z$hits$term==term,]
+    if (length(idx)!=nrow(z$curves) || !identical(unname(as.character(ids[hits$rank])),as.character(hits$ID)))
+      stop("GSEA ranks do not match the current DEP results. Run GSEA again.")
+    label <- if (term %in% names(.pf_terms)) .pf_terms[[term]] else term
+    item <- list(archive=list(stage=st,term=term,pathway=label,study=study),
+      rank_tbl=data.frame(position=seq_along(idx),rank_metric=unname(fc[idx]),
+        in_pathway=seq_along(idx) %in% hits$rank,running_ES=z$curves[[term]]),
+      fgsea_result=data.frame(ES=a$ES,NES=a$NES,pval=a$P))
+    key <- if (study) term else paste(st,term)
+    items[[key]][[st]] <- item
   }
-
-  nr <- length(terms_to_plot)
-  nc <- length(stages_to_plot)
-  old_par <- graphics::par(no.readonly = TRUE)
-  on.exit({
-    graphics::layout(1)
-    graphics::par(old_par)
-  }, add = TRUE)
-
-  # Build layout matrix: each pathway row has 2 sub-rows (top metric + bottom ES)
-  mat <- matrix(seq_len(2L * nr * nc), nrow = 2L * nr, ncol = nc, byrow = FALSE)
-  # Reorder so each (term_row, stage_col) draws top then bottom consecutively
-  idx <- 1L
-  for (ri in seq_len(nr)) {
-    for (ci in seq_len(nc)) {
-      mat[2L * ri - 1L, ci] <- idx
-      mat[2L * ri, ci] <- idx + 1L
-      idx <- idx + 2L
-    }
-  }
-  heights <- rep(c(0.30, 0.70), nr)
-  graphics::layout(mat, heights = heights)
-  graphics::par(oma = c(0.6, 0.4, if (nr == 1L) 2.2 else 0.8, 0.4))
-
-  for (ri in seq_len(nr)) {
-    tm <- terms_to_plot[ri]
-    tm_title <- if (tm %in% names(term_names)) unname(term_names[tm]) else tm
-    for (ci in seq_len(nc)) {
-      st <- stages_to_plot[ci]
-      g <- gsea[[st]]
-      met <- get_metric(st)
-      es_curve <- as.numeric(g$curves[[tm]])
-      n <- length(es_curve)
-      if (length(met$metric) != n) {
-        met$metric <- seq(5, -5, length.out = n)
-      }
-      hits <- g$hits
-      hit_ranks <- if (is.data.frame(hits) && nrow(hits)) {
-        hits$rank[hits$term == tm]
-      } else {
-        integer(0)
-      }
-      st_row <- g$scores[g$scores$term == tm, , drop = FALSE]
-      st_lab <- gsub("_", " ", st)
-      if (nr > 1L) st_lab <- paste0(tm_title, " · ", st_lab)
-      .pf_gsea_one(
-        rank_vec = seq_len(n),
-        metric_vec = met$metric,
-        es_curve = es_curve,
-        hit_ranks = hit_ranks,
-        stats_row = st_row,
-        stage_title = st_lab,
-        left_grp = if (isTRUE(r$differential_analysis$legacy)) "B73" else "Up",
-        right_grp = if (isTRUE(r$differential_analysis$legacy)) "Y12" else "Down",
-        show_ylab = (ci == 1L),
-        show_xlab = (ri == nr)
-      )
-    }
-  }
-  if (nr == 1L) {
-    tm <- terms_to_plot[1L]
-    tm_title <- if (tm %in% names(term_names)) unname(term_names[tm]) else tm
-    graphics::mtext(tm_title, side = 3, outer = TRUE, font = 2, cex = 1.05, line = 0.4)
-  }
+  if (!length(items)) stop("No matching GSEA results.")
+  old <- graphics::par(no.readonly=TRUE)
+  on.exit(graphics::par(old))
+  graphics::par(mfrow=c(length(items),1L))
+  for (row in items) .pf_gsea_plot(row,study)
   invisible(NULL)
-}        
+}
+
 .pf_umap_ellipse <- function(x, y, level = 0.95) {
   if (length(x) < 3L) return(NULL)
   cc <- stats::cov(cbind(x, y))

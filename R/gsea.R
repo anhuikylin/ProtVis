@@ -216,14 +216,14 @@ gsea_ui <- function(id) {
       }
 
       .pv-gsea-plot-card .card-body {
-        min-height: 790px;
+        min-height: 0;
         overflow-x: auto;
         overflow-y: hidden;
         padding: 8px 14px 12px 14px;
       }
 
       .pv-gsea-plot-wrap {
-        min-width: 980px;
+        min-width: 550px;
         width: 100%;
       }
 
@@ -405,7 +405,7 @@ gsea_ui <- function(id) {
               shiny::tags$b("Built-in workflow data"),
               shiny::tags$br(),
               "Root_VE uses the archived curve only for map00940. ",
-              "The study Shoot comparisons use 50,000 permutations with the original DEP fits. ",
+              "The three study pathways use the verified Shoot matrix and 50,000 permutations. ",
               "Other combinations use the loaded DEP results."
             )
           ),
@@ -609,11 +609,12 @@ gsea_ui <- function(id) {
           ),
 
           bslib::card_body(
+            shiny::uiOutput(ns("study_table_ui")),
             shiny::div(
               class = "pv-gsea-plot-wrap",
               shiny::plotOutput(
                 ns("archive_curve"),
-                height = "760px",
+                height = "auto",
                 width = "100%"
               )
             )
@@ -890,134 +891,75 @@ gsea_ui <- function(id) {
 }
 
 
-.protvis_gsea_archived_plot <- function(result) {
-  rank_tbl <- result$rank_tbl
-  archive <- result$archive
-  extreme_position <- result$extreme_position
-
-  base_theme <-
-    ggplot2::theme_bw(base_size = 12) +
-    ggplot2::theme(
-      panel.grid.minor = ggplot2::element_blank(),
-      panel.border = ggplot2::element_rect(
-        colour = "grey45",
-        linewidth = 0.45
-      ),
-      plot.margin = ggplot2::margin(4, 7, 4, 7)
-    )
-
-  rank_plot <-
-    ggplot2::ggplot(
-      rank_tbl,
-      ggplot2::aes(x = position)
-    ) +
-    ggplot2::geom_hline(
-      yintercept = 0,
-      colour = "grey65",
-      linewidth = 0.35
-    ) +
-    ggplot2::geom_segment(
-      ggplot2::aes(
-        xend = position,
-        y = 0,
-        yend = rank_metric
-      ),
-      colour = "grey20",
-      linewidth = 0.22
-    ) +
-    ggplot2::labs(
-      title = archive$pathway,
-      x = NULL,
-      y = "Ranked List Metric"
-    ) +
-    base_theme +
-    ggplot2::theme(
-      axis.text.x = ggplot2::element_blank(),
-      axis.ticks.x = ggplot2::element_blank(),
-      plot.title = ggplot2::element_text(
-        hjust = 0.5,
-        size = 17
-      )
-    )
-
-  es_range <- range(rank_tbl$running_ES, 0)
-  tick_height <- diff(es_range) * 0.07
-
-  es_plot <-
-    ggplot2::ggplot(
-      rank_tbl,
-      ggplot2::aes(
-        x = position,
-        y = running_ES
-      )
-    ) +
-    ggplot2::geom_hline(
-      yintercept = 0,
-      colour = "black",
-      linewidth = 0.45
-    ) +
-    ggplot2::geom_vline(
-      xintercept = extreme_position,
-      colour = "#F28E8E",
-      linetype = "dashed",
-      linewidth = 0.55
-    ) +
-    ggplot2::geom_segment(
-      data = rank_tbl[rank_tbl$in_pathway, , drop = FALSE],
-      ggplot2::aes(
-        x = position,
-        xend = position,
-        y = 0,
-        yend = -tick_height
-      ),
-      inherit.aes = FALSE,
-      colour = "black",
-      linewidth = 0.32
-    ) +
-    ggplot2::geom_line(
-      colour = "#00D800",
-      linewidth = 0.85
-    ) +
-    ggplot2::annotate(
-      "text",
-      x = 1,
-      y = es_range[[1L]] + diff(es_range) * 0.08,
-      hjust = 0,
-      label = "Zea mays ssp. mays",
-      colour = "red",
-      size = 5.2,
-      fontface = "italic"
-    ) +
-    ggplot2::annotate(
-      "text",
-      x = nrow(rank_tbl),
-      y = es_range[[2L]] - diff(es_range) * 0.08,
-      hjust = 1,
-      label = "Zea mays ssp. mexicana",
-      colour = "blue",
-      size = 5.2,
-      fontface = "italic"
-    ) +
-    ggplot2::labs(
-      x = "Position in the Ranked List of Genes",
-      y = "Running Enrichment Score"
-    ) +
-    ggplot2::scale_x_continuous(
-      expand = ggplot2::expansion(
-        mult = c(0.01, 0.01)
-      )
-    ) +
-    base_theme
-
-  patchwork::wrap_plots(
-    rank_plot,
-    es_plot,
-    ncol = 1,
-    heights = c(1, 1)
-  )
+.protvis_gsea_stage <- function(comparison) {
+  key <- sub("^B73_", "", sub("_vs_.*$", "", comparison))
+  matched <- comparison == key | comparison == paste0("B73_",key,"_vs_Y12_",key)
+  key[!matched] <- comparison[!matched]
+  key <- sub("Leaf_VE.V1.V2", "Shoot_VE-V2", key, fixed = TRUE)
+  sub("Leaf_V4.V6.V8", "Shoot_V4-V8", key, fixed = TRUE)
 }
 
+# The detailed DEP page can supply recommended fits under full contrast names.
+# Only reconstruct the study fits from the verified normalized study matrix.
+# The active object and the user's DEP results remain untouched.
+.protvis_gsea_study_input <- function(dataset, comparisons) {
+  if (is.null(dataset$expression_data)) return(NULL)
+  m <- as.matrix(dataset$expression_data)
+  design <- .pv_pub_design()
+  if (is.null(rownames(m)) || !identical(dim(m), c(11050L,30L)) || !setequal(colnames(m),design$sample_id) ||
+      !is.numeric(m) || any(!is.finite(m))) return(NULL)
+  m <- m[order(rownames(m),method="radix"),design$sample_id,drop=FALSE]
+  path <- tempfile()
+  on.exit(unlink(path))
+  writeBin(c(charToRaw(paste(rownames(m),collapse="\n")),
+             writeBin(as.integer(round(m*1e4)),raw(),endian="little")),path)
+  if (tools::md5sum(path) != "14d9de71a08de263dd49a647f6847de0") return(NULL)
+  m <- round(m * 1e4) / 1e4
+  dep <- list(fits=list(),samples=list(),legacy=TRUE)
+  for (stage in unique(.protvis_gsea_stage(comparisons))) {
+    a <- design$sample_id[design$group==paste0("B73_",stage)]
+    b <- design$sample_id[design$group==paste0("Y12_",stage)]
+    # The verified S6 baseline of 1 marks exactly the missing S4 entries.
+    keep <- rowSums(m[,c(a,b),drop=FALSE]!=1)>0L
+    dep$samples[[stage]] <- c(a,b)
+    dep$fits[[stage]] <- .protvis_dep_run_limma_archived(
+      m[keep,,drop=FALSE],a,b,"B73","Y12",publication_prior=TRUE)
+  }
+  list(expression_data=m,analysis_results=list(differential_analysis=dep))
+}
 
+.protvis_gsea_pages <- function(results) {
+  pages <- list()
+  for (item in results) {
+    if (isTRUE(item$archive$study)) {
+      key <- item$archive$term
+      pages[[key]][[item$archive$stage]] <- item
+      stages <- intersect(c("Shoot_VE-V2","Shoot_V4-V8"),names(pages[[key]]))
+      pages[[key]] <- pages[[key]][stages]
+    } else pages[[length(pages)+1L]] <- list(item)
+  }
+  preferred <- match(c("M00039","M00137","map00940"),names(pages),nomatch=0L)
+  pages[unique(c(preferred[preferred>0L],seq_along(pages)))]
+}
+
+.protvis_gsea_summary_panel <- function(results) {
+  pages <- .protvis_gsea_pages(results)
+  if (!all(lengths(pages[names(.pf_terms)])==2L)) return(NULL)
+  bg <- c(map00940=369L,M00039=148L,M00137=58L)
+  do.call(rbind,lapply(names(bg),function(id) {
+    do.call(rbind,lapply(pages[[id]],function(z) {
+      f <- z$fgsea_result
+      data.frame(term=id,stage=z$archive$stage,background=unname(bg[id]),
+                 hits=f$size,ES=f$ES,NES=f$NES,P=f$pval)
+    }))
+  }))
+}
+
+.protvis_gsea_focus <- function(run) {
+  z <- run$results[[run$focus]]
+  if (!isTRUE(z$archive$study)) return(list(z))
+  .protvis_gsea_pages(run$results)[[z$archive$term]]
+}
 
 .protvis_gsea_dep_id_column <- function(x) {
   candidates <- c("ID", "Protein_ID", "protein_id", "Protein", "Gene")
@@ -1211,7 +1153,7 @@ gsea_ui <- function(id) {
   peak <- match(z$summary$ES, score)
   label <- unname(.pf_terms[[term]])
   list(
-    archive = list(pathway = label, term = term, stage = stage),
+    archive = list(pathway = label, term = term, stage = stage, study = TRUE),
     extreme_position = peak, extreme_es = score[peak],
     rank_tbl = data.frame(position = seq_along(idx), Protein_ID = rownames(mat)[idx],
       rank_metric = unname(fc[idx]), in_pathway = seq_along(idx) %in% z$hits$rank,
@@ -1760,9 +1702,7 @@ gsea_server <- function(id, shared_state = NULL) {
     shiny::observeEvent(input$study_pairs, {
       available <- names(previous_dep_val()$results)
       stages <- c("Shoot_VE-V2", "Shoot_V4-V8")
-      key <- sub("^B73_", "", sub("_vs_.*$", "", available))
-      key <- sub("Leaf_VE.V1.V2", stages[1], key, fixed = TRUE)
-      key <- sub("Leaf_V4.V6.V8", stages[2], key, fixed = TRUE)
+      key <- .protvis_gsea_stage(available)
       pairs <- available[match(stages, key)]
       if (length(pairs) != 2L || anyNA(pairs)) {
         shiny::showNotification("Load both Shoot DEP comparisons first.", type = "warning")
@@ -1923,12 +1863,26 @@ gsea_server <- function(id, shared_state = NULL) {
         built_in <- shiny::req(catalog())
         dataset <- shared_state$dataset
         dep <- dataset$analysis_results$differential_analysis
+        shoots <- selected[.protvis_gsea_stage(selected) %in% c("Shoot_VE-V2","Shoot_V4-V8")]
+        study_input <- NULL
+        if (identical(source_mode,"figure_archive") && length(shoots) &&
+            any(pathways %in% names(.pf_terms)) && !is.null(dataset$expression_data)) {
+          study_input <- tryCatch(.protvis_gsea_study_input(dataset,shoots),
+            error = function(e) e)
+          if (inherits(study_input,"error")) {
+            archived_val(NULL)
+            shiny::showNotification(conditionMessage(study_input),type="error")
+            return()
+          }
+        }
         results <- list()
         errors <- character()
         for (comparison in selected) for (term in pathways) {
           key <- paste(comparison, term, sep = " / ")
           bundled <- identical(source_mode, "figure_archive")
           use_exact_root <- bundled && identical(comparison, root_name) && term == "map00940"
+          stage <- .protvis_gsea_stage(comparison)
+          verified <- comparison %in% shoots && !is.null(study_input) && term %in% names(.pf_terms)
           study <- bundled && isTRUE(dep$legacy) && term %in% names(.pf_terms) &&
             comparison %in% c("Shoot_VE-V2", "Shoot_V4-V8") &&
             !is.null(dep$fits[[comparison]]) &&
@@ -1936,9 +1890,17 @@ gsea_server <- function(id, shared_state = NULL) {
 
           item <- if (use_exact_root) {
             tryCatch(.protvis_gsea_run_archived(seed = seed), error = function(e) e)
+          } else if (verified) {
+            tryCatch({
+              z <- .protvis_gsea_study_item(study_input, stage, term, built_in$sets)
+              z$metadata$Comparison <- comparison
+              z
+            }, error = function(e) e)
           } else if (study) {
             tryCatch(.protvis_gsea_study_item(dataset, comparison, term, built_in$sets),
                      error = function(e) e)
+          } else if (bundled && comparison %in% shoots && term %in% names(.pf_terms)) {
+            simpleError("Study matrix not verified. Load normalized Maxquant_Export.xlsx or select Recalculate from loaded DEP result.")
           } else if (comparison %in% names(dep_results)) {
             tryCatch(
               .protvis_gsea_run_dep_comparison(
@@ -2078,8 +2040,8 @@ gsea_server <- function(id, shared_state = NULL) {
             reproduction_source = source_mode,
             extreme_position =
               focus_result$extreme_position,
-            left_label = "Zea mays ssp. mays",
-            right_label = "Zea mays ssp. mexicana"
+            left_label = if (isTRUE(focus_result$archive$study)) "B73" else "Up",
+            right_label = if (isTRUE(focus_result$archive$study)) "Y12" else "Down"
           )
         )
 
@@ -2549,6 +2511,8 @@ gsea_server <- function(id, shared_state = NULL) {
         )
       }
       result <- run$results[[run$focus]]
+      if (isTRUE(result$archive$study)) return(paste(result$archive$pathway,
+        "· Study GSEA · B73 vs Y12 · Historical nominal P (exploratory)"))
       shiny::tags$span(
         paste0(
           result$archive$pathway,
@@ -2558,12 +2522,27 @@ gsea_server <- function(id, shared_state = NULL) {
       )
     })
 
+    study_table <- shiny::reactive({
+      run <- shiny::req(archived_val())
+      .protvis_gsea_summary_panel(run$results)
+    })
+    output$study_table_ui <- shiny::renderUI({
+      if (!is.null(study_table()))
+        shiny::plotOutput(session$ns("study_table"),height="auto")
+    })
+    plot_width <- function(id) session$clientData[[paste0("output_",session$ns(id),"_width")]] %||% 980
+    output$study_table <- shiny::renderPlot({
+      .pf_draw_table(shiny::req(study_table()))
+    },height=function() max(120,plot_width("study_table")*184/980),res=96)
+    focus_items <- shiny::reactive(.protvis_gsea_focus(shiny::req(archived_val())))
     output$archive_curve <- shiny::renderPlot({
-      run <- archived_val()
-      shiny::req(run)
-      result <- run$results[[run$focus]]
-      print(.protvis_gsea_archived_plot(result))
-    }, res = 110)
+      items <- focus_items()
+      .pf_gsea_plot(items,isTRUE(items[[1]]$archive$study))
+    },height=function() {
+      items <- focus_items()
+      ratio <- if(length(items)==1L) 370/655 else if(items[[1]]$archive$term=="map00940") 419/980 else 323/980
+      max(240,plot_width("archive_curve")*ratio)
+    },res=96)
 
     output$download_csv <- shiny::downloadHandler(
       filename = function() {
@@ -2670,13 +2649,12 @@ gsea_server <- function(id, shared_state = NULL) {
         )) {
           run <- archived_val()
           shiny::req(run)
-          grDevices::pdf(file, width = 8.2, height = 5)
+          grDevices::pdf(file,width=8.2,height=3.85,useDingbats=FALSE)
           on.exit(grDevices::dev.off(), add = TRUE)
-          for (key in names(run$results)) {
-            result <- run$results[[key]]
-            result$archive$pathway <- paste(key, result$archive$pathway, sep = " · ")
-            print(.protvis_gsea_archived_plot(result))
-          }
+          tab <- .protvis_gsea_summary_panel(run$results)
+          if (!is.null(tab)) .pf_draw_table(tab)
+          for (items in .protvis_gsea_pages(run$results))
+            .pf_gsea_plot(items,isTRUE(items[[1]]$archive$study))
           return()
         }
 

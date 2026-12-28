@@ -573,7 +573,7 @@
       }
       gsea_controls <- if (stage == "gsea" && !is.null(r$enrichment$GSEA) && length(r$enrichment$GSEA) > 0L) {
         gsea_res <- r$enrichment$GSEA
-        gsea_scores <- do.call(rbind, lapply(names(gsea_res), function(st) gsea_res[[st]]$scores))
+        gsea_scores <- do.call(rbind, lapply(names(gsea_res), function(st) gsea_res[[st]]$summary))
         gsea_terms <- unique(as.character(gsea_scores$term))
         term_names <- c(
           M00039 = "Monolignol biosynthesis",
