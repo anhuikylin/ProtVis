@@ -2,7 +2,7 @@
 
 <img src="app/www/ProtVis_logo_final.png" alt="ProtVis logo" align="right" width="150" />
 
-ProtVis is an R/Shiny app for analyzing and visualizing proteomics and metaproteomics data. It supports data preprocessing, quality control, differential analysis, and functional enrichment.
+ProtVis is an R/Shiny app for analyzing and visualizing proteomics data. Its end-to-end workflow helps researchers answer biological questions by linking raw mass spectra to changes in protein abundance and enriched pathways.
 
 **[ProtVis Cookbook](https://anhuikylin.github.io/ProtVis-cookbook/)** · Tutorials, example datasets, and analysis workflows
 
