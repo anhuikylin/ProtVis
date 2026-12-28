@@ -368,6 +368,13 @@ gsea_ui <- function(id) {
             )
           ),
 
+          shiny::radioButtons(
+            ns("archive_reproduction_source"), "GSEA method",
+            choices = c("Study reproduction (B73/Y12)" = "figure_archive",
+                        "Recalculate from loaded DEP" = "previous_dep"),
+            selected = "figure_archive"
+          ),
+
           shiny::selectInput(
             ns("focus_comparison"),
             "Focus comparison",
@@ -384,18 +391,6 @@ gsea_ui <- function(id) {
           shiny::helpText("Three pathways × two Shoot stages. Load the paired DEP results first. Other pathways require matching DEP proteins."),
           shiny::selectInput(ns("curve_key"), "View result", choices = NULL),
 
-          shiny::selectInput(
-            ns("archive_reproduction_source"),
-            "Built-in data source",
-            choices = c(
-              "Built-in study and Root_VE data" =
-                "figure_archive",
-              "Recalculate from loaded DEP result" =
-                "previous_dep"
-            ),
-            selected = "figure_archive"
-          ),
-
           shiny::conditionalPanel(
             condition =
               "input.archive_reproduction_source === 'figure_archive'",
@@ -405,7 +400,7 @@ gsea_ui <- function(id) {
               shiny::tags$b("Built-in workflow data"),
               shiny::tags$br(),
               "Root_VE uses the archived curve only for map00940. ",
-              "The three study pathways use the verified Shoot matrix and 50,000 permutations. ",
+              "Shoot study pathways use B73 minus Y12 log2 fold change and 50,000 permutations. Positive ES favors B73, negative ES favors Y12. ",
               "Other combinations use the loaded DEP results."
             )
           ),
@@ -415,6 +410,9 @@ gsea_ui <- function(id) {
               "input.archive_reproduction_source === 'previous_dep'",
             ns = ns,
 
+            shiny::helpText(
+              "Recalculation uses KEGG-annotated DEP proteins. The enrichment direction can differ from the study."
+            ),
             shiny::selectInput(
               ns("archive_rank_metric"),
               "Ranking metric",
@@ -1550,6 +1548,14 @@ gsea_server <- function(id, shared_state = NULL) {
       )
     }
 
+    # A new ranking must never be shown with the preceding run's curve.
+    shiny::observeEvent(list(input$archive_reproduction_source, input$archive_rank_metric,
+                             input$archive_filter_mode, input$archive_p_metric, input$archive_p_cutoff,
+                             input$archive_abs_logfc, input$archive_seed,
+                             input$archive_pathway, input$dep_comparisons), {
+      archived_val(NULL)
+    }, ignoreInit = TRUE, priority = 10)
+
     shiny::observeEvent(input$load_previous_dep, {
       bundle <- tryCatch(
         load_previous_dep_results(),
@@ -1572,6 +1578,10 @@ gsea_server <- function(id, shared_state = NULL) {
 
       previous_dep_val(bundle)
       comparisons <- names(bundle$results)
+      if (any(.protvis_gsea_stage(comparisons) %in% c("Shoot_VE-V2","Shoot_V4-V8")) &&
+          isTRUE(.pv_figure4d_source(shared_state$dataset))) {
+        shiny::updateRadioButtons(session, "archive_reproduction_source", selected = "figure_archive")
+      }
       rootve <- .protvis_gsea_rootve_comparison(comparisons)
 
       shiny::updateSelectInput(
@@ -1708,9 +1718,10 @@ gsea_server <- function(id, shared_state = NULL) {
         shiny::showNotification("Load both Shoot DEP comparisons first.", type = "warning")
         return()
       }
+      archived_val(NULL)
       shiny::updateCheckboxGroupInput(session, "dep_comparisons", selected = pairs)
       shiny::updateSelectizeInput(session, "archive_pathway", selected = names(.pf_terms))
-      shiny::updateSelectInput(session, "archive_reproduction_source", selected = "figure_archive")
+      shiny::updateRadioButtons(session, "archive_reproduction_source", selected = "figure_archive")
     }, ignoreInit = TRUE)
 
     shiny::observeEvent(input$dep_root_only, {
@@ -2512,12 +2523,13 @@ gsea_server <- function(id, shared_state = NULL) {
       }
       result <- run$results[[run$focus]]
       if (isTRUE(result$archive$study)) return(paste(result$archive$pathway,
-        "· Study GSEA · B73 vs Y12 · Historical nominal P (exploratory)"))
+        "· Study GSEA · B73 (+) / Y12 (−) · Historical nominal P (exploratory)"))
       shiny::tags$span(
         paste0(
           result$archive$pathway,
           " · ",
-          run$focus
+          run$focus, " · ", result$metadata$Rank_metric[[1L]],
+          " · ", nrow(result$rank_tbl), " ranked proteins"
         )
       )
     })

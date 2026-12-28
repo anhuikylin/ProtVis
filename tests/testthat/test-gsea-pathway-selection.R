@@ -54,3 +54,23 @@ test_that("study GSEA pairs stages without mixing in recalculated results", {
   .pf_draw_table(tab)
   for (page in pages) .pf_gsea_plot(page, isTRUE(page[[1]]$archive$study))
 })
+
+test_that("study ranking preserves both directions for the two Shoot stages", {
+  skip_if_not_installed("impute")
+  d <- .pv_reporters()
+  for (stage in c("noise_correction", "transformation", "imputation", "normalization")) {
+    d <- .pv_stage(d, stage, .pv_defaults(d, stage, list()))
+  }
+  stages <- c("Shoot_VE-V2", "Shoot_V4-V8")
+  keys <- paste0("B73_", stages, "_vs_Y12_", stages)
+  study <- .protvis_gsea_study_input(d, keys)
+  sets <- .pv_pub_sets(.pv_study_paths()[3L])
+  es <- vapply(c("map00940", "M00039", "M00137"), function(term) {
+    vapply(stages, function(st) {
+      item <- .protvis_gsea_study_item(study, st, term, sets, draws = 0L)
+      expect_true(all(diff(item$rank_tbl$rank_metric) <= 0))
+      item$fgsea_result$ES
+    }, numeric(1))
+  }, numeric(2))
+  expect_equal(round(as.numeric(es), 3), c(.302, .304, -.452, -.431, -.479, -.505))
+})
