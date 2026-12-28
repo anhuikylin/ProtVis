@@ -272,6 +272,8 @@ protvis_sage_qc <- function(psms) {
 .protvis_dashboard_style <- function() {
   shiny::tags$style(shiny::HTML("
     .pv-qc-shell { padding: 1rem 0 2rem; }
+    .pv-qc-shell .pv-qc-pair { align-items:stretch !important; }
+    .pv-qc-pair .shiny-plot-output { flex:1 0 280px; min-height:280px; }
     .pv-qc-metrics { display:grid; grid-template-columns:repeat(5,minmax(150px,1fr));
       gap:.75rem; margin:.25rem 0 1rem; }
     .pv-qc-metric { background:#fff; border:1px solid #dbe8f3; border-radius:14px;
@@ -325,6 +327,7 @@ protvis_dashboard_ui <- function(id) {
           shiny::uiOutput(ns("empty_state")),
           shiny::uiOutput(ns("metrics")),
           bslib::layout_columns(
+            class = "pv-qc-pair",
             bslib::card(
               bslib::card_header("Workflow state"),
               bslib::card_body(shiny::uiOutput(ns("workflow_graph")))
