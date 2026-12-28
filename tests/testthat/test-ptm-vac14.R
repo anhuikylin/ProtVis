@@ -178,7 +178,19 @@ test_that("PTM UI exposes selectable PSM visualization without removing the over
   )
 
   expect_true(grepl("PTM data overview", source_text, fixed = TRUE))
-  expect_true(grepl("PTM spectrum", source_text, fixed = TRUE))
+  html <- as.character(ProtVis::PTM_ui("ptm"))
+  expect_match(html, 'data-value="example"', fixed = TRUE)
+  expect_match(html, 'data-value="upload"', fixed = TRUE)
+  expect_false(grepl("vac14_source", html, fixed = TRUE))
+  for (file in c("mzid", "mgf")) {
+    expect_match(html, paste0("ptm-upload-vac14_", file), fixed = TRUE)
+    expect_false(grepl(paste0("ptm-example-vac14_", file), html, fixed = TRUE))
+  }
+  for (suffix in c("plot", "summary", "matches", "key_ions", "theory", "psm", "pdf", "png")) {
+    for (tab in c("example", "upload")) {
+      expect_match(html, paste0("ptm-", tab, "-vac14_", suffix), fixed = TRUE)
+    }
+  }
   expect_true(grepl("LOAD PSMs", vac14_text, fixed = TRUE))
   expect_true(grepl('"VISUALIZE"', vac14_text, fixed = TRUE))
   expect_true(grepl("Lysine acetylation (Kac)", vac14_text, fixed = TRUE))

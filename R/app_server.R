@@ -77,7 +77,6 @@ app_server <- function(input, output, session) {
   gsea_server("gsea", shared_state = shared_state)
   pathview_server("pathview", shared_state = shared_state)
   PTM_server("PTM", shared_state = shared_state)
-  psm_explorer_server("psm_explorer", shared_state = shared_state)
   # protein_fun_server("protein_fun", shared_state)
   release_data_server("release_data1", shared_state)
   stringdb_ppi_server("stringdb_ppi", shared_state = shared_state)

@@ -15,106 +15,113 @@
 
 PTM_ui <- function(id) {
   ns <- NS(id)
-  shiny::tagList(
-    bslib::navset_card_tab(
-      id = ns("ptm_workflow"),
-      bslib::nav_panel(
-        "PTM data overview",
-        bslib::layout_sidebar(
-          sidebar = bslib::sidebar(
-            width = 300,
-            bslib::accordion(
-          bslib::accordion_panel(
-            title = "Upload File",
-            shiny::fileInput(ns("ptm_file"),
-                             "Upload PTM Data",
-                             accept = c(".csv", ".xlsx"),
-                             multiple = FALSE)
-          ),
-          bslib::accordion_panel(
-            title = "Ion Modifications",
-            shiny::selectInput(ns("add_modification"),
-                               label = "Select Ion(s) to Add",
-                               choices = base::list(
-                                 "Add H⁺ (Protonation)" = "add_H_plus",
-                                 "Add H₂O (Hydration)" = "add_H2O",
-                                 "Add NH₃ (Ammonia)" = "add_NH3",
-                                 "Add CH₃ (Methylation)" = "add_methyl",
-                                 "Add H₂ (Hydrogenation)" = "add_H2",
-                                 "Add CO₂ (Decarboxylation)" = "add_CO2"
-                               ),
-                               multiple = TRUE
-            ),
-            shiny::selectInput(ns("remove_modification"),
-                               label = "Select Ion(s) to Remove",
-                               choices = base::list(
-                                 "Remove H⁺ (Deprotonation)" = "remove_H_plus",
-                                 "Remove H₂O (Dehydration)" = "remove_H2O",
-                                 "Remove NH₃ (Deammoniation)" = "remove_NH3",
-                                 "Remove CH₃ (Demethylation)" = "remove_methyl",
-                                 "Remove H₂ (Dehydrogenation)" = "remove_H2",
-                                 "Remove CO₂ (Decarboxylation)" = "remove_CO2"
-                               ),
-                               multiple = TRUE
-            )
-          ),
-          bslib::accordion_panel(
-            title = "Peptide Selection",
-            shiny::selectInput(ns("Peptide"),
-                               "Select Peptide",
-                               choices = c(
-                                 "GIVDQSQQAYQEAFEISK",
-                                 "ACCPLEGVRPSPQQTEYR",
-                                 "GLTMLDHEQVTPEDPGAQFLIR",
-                                 "ACFLMAHNGWVMGDDPLR",
-                                 "EILVGDVGQTVDDPYATFVK"),
-                               selected = "ACCPLEGVRPSPQQTEYR")
-          ),
-          bslib::accordion_panel(
-            title = "Modification Type",
-            shiny::selectInput(ns("mod_type"),
-                               "Select Modification Type",
-                               choices = c("Phosphorylation", "Ubiquitination", "Acetylation", "Methylation", "Glycosylation"),
-                               selected = "Phosphorylation")
-          ),
-          bslib::accordion_panel(
-            title = "Color Selection for Ions",
-            shiny::fluidRow(
-              shiny::column(6,
-                            tags$div(style = "font-weight: bold; text-align: left;", "b ion"),
-                            colourpicker::colourInput(ns("color_up"),
-                                                      "",
-                                                      value = "blue")),
-              shiny::column(6,
-                            tags$div(style = "font-weight: bold; text-align: left;", "y ion"),
-                            colourpicker::colourInput(ns("color_down"),
-                                                      "",
-                                                      value = "red"))
-            )
-          ),
-          bslib::accordion_panel(
-            title = "Visualization",
-            shiny::actionButton(ns("visualize"),
-                                "VISUALIZE PTM"),
-            shiny::downloadButton(ns("download_ptm_plot"),
-                                  "DOWNLOAD")
-          )
-            )
-          ),
+  bslib::navset_tab(
+    id = ns("ptm_workflow"),
+    bslib::nav_panel(
+      "Example", value = "example",
+      .protvis_vac14_ui(shiny::NS(ns("example")), source = "public")
+    ),
+    bslib::nav_panel(
+      "Upload files", value = "upload",
+      .protvis_vac14_ui(shiny::NS(ns("upload")), source = "upload"),
+      shiny::tags$details(
+        class = "mt-3",
+        shiny::tags$summary("PTM data overview (CSV or Excel)"),
+        .protvis_ptm_overview_ui(ns)
+      )
+    )
+  )
+}
 
-          main = bslib::card(
-            height = "500px",
-            bslib::card_header("Protein Post-translational Modifications (PTMs) Visualization"),
-            bslib::card_body(
-              shiny::textOutput(ns("status_message")),
-              shiny::plotOutput(ns("ptm_plot"), height = "360px")
-            )
+.protvis_ptm_overview_ui <- function(ns) {
+  bslib::layout_sidebar(
+    sidebar = bslib::sidebar(
+      width = 300,
+      bslib::accordion(
+        bslib::accordion_panel(
+          title = "Upload File",
+          shiny::fileInput(ns("ptm_file"),
+                           "Upload PTM Data",
+                           accept = c(".csv", ".xlsx"),
+                           multiple = FALSE)
+        ),
+        bslib::accordion_panel(
+          title = "Ion Modifications",
+          shiny::selectInput(ns("add_modification"),
+                             label = "Select Ion(s) to Add",
+                             choices = base::list(
+                               "Add H⁺ (Protonation)" = "add_H_plus",
+                               "Add H₂O (Hydration)" = "add_H2O",
+                               "Add NH₃ (Ammonia)" = "add_NH3",
+                               "Add CH₃ (Methylation)" = "add_methyl",
+                               "Add H₂ (Hydrogenation)" = "add_H2",
+                               "Add CO₂ (Decarboxylation)" = "add_CO2"
+                             ),
+                             multiple = TRUE
+          ),
+          shiny::selectInput(ns("remove_modification"),
+                             label = "Select Ion(s) to Remove",
+                             choices = base::list(
+                               "Remove H⁺ (Deprotonation)" = "remove_H_plus",
+                               "Remove H₂O (Dehydration)" = "remove_H2O",
+                               "Remove NH₃ (Deammoniation)" = "remove_NH3",
+                               "Remove CH₃ (Demethylation)" = "remove_methyl",
+                               "Remove H₂ (Dehydrogenation)" = "remove_H2",
+                               "Remove CO₂ (Decarboxylation)" = "remove_CO2"
+                             ),
+                             multiple = TRUE
           )
+        ),
+        bslib::accordion_panel(
+          title = "Peptide Selection",
+          shiny::selectInput(ns("Peptide"),
+                             "Select Peptide",
+                             choices = c(
+                               "GIVDQSQQAYQEAFEISK",
+                               "ACCPLEGVRPSPQQTEYR",
+                               "GLTMLDHEQVTPEDPGAQFLIR",
+                               "ACFLMAHNGWVMGDDPLR",
+                               "EILVGDVGQTVDDPYATFVK"),
+                             selected = "ACCPLEGVRPSPQQTEYR")
+        ),
+        bslib::accordion_panel(
+          title = "Modification Type",
+          shiny::selectInput(ns("mod_type"),
+                             "Select Modification Type",
+                             choices = c("Phosphorylation", "Ubiquitination", "Acetylation", "Methylation", "Glycosylation"),
+                             selected = "Phosphorylation")
+        ),
+        bslib::accordion_panel(
+          title = "Color Selection for Ions",
+          shiny::fluidRow(
+            shiny::column(6,
+                          tags$div(style = "font-weight: bold; text-align: left;", "b ion"),
+                          colourpicker::colourInput(ns("color_up"),
+                                                    "",
+                                                    value = "blue")),
+            shiny::column(6,
+                          tags$div(style = "font-weight: bold; text-align: left;", "y ion"),
+                          colourpicker::colourInput(ns("color_down"),
+                                                    "",
+                                                    value = "red"))
+          )
+        ),
+        bslib::accordion_panel(
+          title = "Visualization",
+          shiny::actionButton(ns("visualize"),
+                              "VISUALIZE PTM"),
+          shiny::downloadButton(ns("download_ptm_plot"),
+                                "DOWNLOAD")
         )
-      ),
-      bslib::nav_panel(
-        "PTM spectrum",
-        .protvis_vac14_ui(ns)
+      )
+    ),
+
+    bslib::card(
+      height = "500px",
+      bslib::card_header("Protein Post-translational Modifications (PTMs) Visualization"),
+      bslib::card_body(
+        shiny::textOutput(ns("status_message")),
+        shiny::plotOutput(ns("ptm_plot"), height = "360px")
       )
     )
   )
@@ -132,7 +139,9 @@ PTM_ui <- function(id) {
 #' @export
 PTM_server <- function(id, shared_state = NULL) {
   shiny::moduleServer(id, function(input, output, session) {
-    .protvis_vac14_server(input, output, session, shared_state = shared_state)
+    # Independent modules preserve both PSM selections when switching tabs.
+    .protvis_psm_server("example", shared_state, source = "public")
+    .protvis_psm_server("upload", shared_state, source = "upload")
     ptm_data <- shiny::reactive({
       shiny::req(input$ptm_file)
       ext <- base::tolower(tools::file_ext(input$ptm_file$name))

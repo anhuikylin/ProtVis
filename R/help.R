@@ -88,7 +88,7 @@ help_ui <- function() {
               shiny::tags$li("Run Within-group Processing, Data Transformation, Data Imputation, and Data Normalization in order."),
               shiny::tags$li("Continue with Overview, DEP, Enrichment, GSEA, and Pathview."),
               shiny::tags$li("Use Multi-omics, PTM, Protein Structure, and Toolkits for specialized exploration."),
-              shiny::tags$li("In PTM spectrum, load mzIdentML and MGF files, select any peptide-spectrum match, and visualize its modified b/y ions; the Vac14 PXD001057 case is retained as the public benchmark.")
+              shiny::tags$li("In PTM, choose Example for a built-in spectrum or Upload files for paired mzIdentML and MGF files. Select CID/HCD or ETD for uploaded spectra. Click LOAD PSMs, select a peptide and click VISUALIZE.")
             )
           )
         )

@@ -21,8 +21,13 @@ psm_explorer_ui <- function(id) {
 #' PSM Explorer server.
 #' @export
 psm_explorer_server <- function(id, shared_state = NULL) {
+  .protvis_psm_server(id, shared_state)
+}
+
+.protvis_psm_server <- function(id, shared_state, source = NULL) {
   shiny::moduleServer(id, function(input, output, session) {
-    selected <- .protvis_vac14_server(input, output, session, shared_state = shared_state)
+    selected <- .protvis_vac14_server(input, output, session, shared_state = shared_state,
+                                      source = source)
 
     shiny::observeEvent(selected(), {
       value <- selected()

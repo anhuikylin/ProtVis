@@ -719,7 +719,7 @@
   psm_row <- bundle$psm[catalog_row$psm_index, , drop = FALSE]
   sequence <- catalog_row$sequence[[1L]]
   modifications <- .protvis_ptm_modifications(psm_row, sequence)
-  theoretical <- if (identical(bundle$benchmark$fragmentation, "ETD")) {
+  theoretical <- if (identical(bundle$fragmentation %||% bundle$benchmark$fragmentation, "ETD")) {
     .protvis_ptm_etd_theoretical(sequence, modifications)
   } else {
     .protvis_ptm_theoretical(sequence, modifications)
@@ -1532,7 +1532,7 @@
   .protvis_vac14_draw_spectrum(result, b_color, y_color)
 }
 
-.protvis_vac14_ui <- function(ns) {
+.protvis_vac14_ui <- function(ns, source = NULL) {
   bslib::layout_sidebar(
     sidebar = bslib::sidebar(
       width = 380,
@@ -1540,7 +1540,13 @@
       shiny::selectInput(
         ns("vac14_ptm_type"),
         "PTM type",
-        choices = c(
+        choices = if (identical(source, "upload")) c(
+          "Phosphorylation" = "phosphorylation",
+          "Acetylation" = "acetylation",
+          "Glycosylation" = "glycosylation",
+          "Methylation" = "methylation",
+          "Other" = "other"
+        ) else c(
           "Phosphorylation" = "phosphorylation",
           "Lysine acetylation (Kac)" = "acetylation",
           "Plant N-glycosylation (HexNAc / ETD)" = "glycosylation",
@@ -1548,24 +1554,26 @@
         ),
         selected = "phosphorylation"
       ),
-      shiny::uiOutput(ns("vac14_benchmark_note")),
-      shiny::radioButtons(
+      if (is.null(source)) shiny::radioButtons(
         ns("vac14_source"), "Input source",
-        choices = c(
-          "Built-in benchmark" = "public",
-          "Upload files" = "upload"
-        ),
+        choices = c("Built-in benchmark" = "public", "Upload files" = "upload"),
         selected = "public"
       ),
-      shiny::conditionalPanel(
-        condition = sprintf("input['%s'] === 'upload'", ns("vac14_source")),
+      if (!identical(source, "upload")) shiny::conditionalPanel(
+        condition = if (is.null(source)) "input.vac14_source === 'public'" else "true",
+        ns = ns,
+        shiny::uiOutput(ns("vac14_benchmark_note")),
+        shiny::uiOutput(ns("vac14_benchmark_info"))
+      ),
+      if (!identical(source, "public")) shiny::conditionalPanel(
+        condition = if (is.null(source)) "input.vac14_source === 'upload'" else "true",
+        ns = ns,
+        shiny::helpText("Use files from the same run. PTM type sets the default tolerance. Modifications come from mzIdentML."),
         shiny::fileInput(ns("vac14_mzid"), "mzIdentML (.mzid or .mzid.gz)",
                          accept = c(".mzid", ".gz")),
-        shiny::fileInput(ns("vac14_mgf"), "MGF (.mgf)", accept = ".mgf")
-      ),
-      shiny::conditionalPanel(
-        condition = sprintf("input['%s'] === 'public'", ns("vac14_source")),
-        shiny::uiOutput(ns("vac14_benchmark_info"))
+        shiny::fileInput(ns("vac14_mgf"), "MGF (.mgf)", accept = ".mgf"),
+        shiny::selectInput(ns("vac14_fragmentation"), "Fragmentation",
+          choices = c("CID / HCD (b, y)" = "CID/HCD", "ETD (c, z)" = "ETD"))
       ),
       shiny::actionButton(
         ns("vac14_load"), "LOAD PSMs",
@@ -1608,12 +1616,16 @@
   )
 }
 
-.protvis_vac14_server <- function(input, output, session, shared_state = NULL) {
+.protvis_vac14_server <- function(input, output, session, shared_state = NULL, source = NULL) {
+  input_source <- function() source %||% input$vac14_source
   bundle <- shiny::reactiveVal(NULL)
   result <- shiny::reactiveVal(NULL)
   status <- shiny::reactiveVal(list(
     type = "idle",
-    message = "Choose a PTM benchmark or upload mzIdentML + MGF files."
+    message = switch(source %||% "both",
+      public = "Choose a PTM type and click LOAD PSMs.",
+      upload = "Upload matching mzIdentML and MGF files, then click LOAD PSMs.",
+      "Choose a PTM benchmark or upload mzIdentML + MGF files.")
   ))
   load_running <- shiny::reactiveVal(FALSE)
   run_running <- shiny::reactiveVal(FALSE)
@@ -1753,9 +1765,10 @@
       )) 0.05 else if (identical(input$vac14_ptm_type, "methylation")) 0.02 else if (identical(input$vac14_ptm_type, "glycosylation")) 0.6 else 0.5
     )
   }, ignoreInit = TRUE)
-  shiny::observeEvent(input$vac14_source, clear_loaded_data(), ignoreInit = TRUE)
-  shiny::observeEvent(input$vac14_mzid, clear_loaded_data(), ignoreInit = TRUE)
-  shiny::observeEvent(input$vac14_mgf, clear_loaded_data(), ignoreInit = TRUE)
+  if (is.null(source)) shiny::observeEvent(input$vac14_source, clear_loaded_data(), ignoreInit = TRUE)
+  shiny::observeEvent(input$vac14_fragmentation, clear_loaded_data(), ignoreInit = TRUE)
+  shiny::observeEvent(input$vac14_mzid, clear_loaded_data(), ignoreInit = TRUE, ignoreNULL = FALSE)
+  shiny::observeEvent(input$vac14_mgf, clear_loaded_data(), ignoreInit = TRUE, ignoreNULL = FALSE)
 
   visualize_selected_psm <- function(show_progress = TRUE) {
     loaded <- bundle()
@@ -1836,10 +1849,11 @@
         },
         category = "ptm",
         parameters = list(
+          fragmentation = loaded$fragmentation %||% loaded$benchmark$fragmentation %||% NA_character_,
           fragment_tolerance_da = input$vac14_tolerance,
           ptm_type = input$vac14_ptm_type %||% NA_character_,
           benchmark_id = value$target$benchmark_id %||% NA_character_,
-          source = loaded$source %||% input$vac14_source,
+          source = loaded$source %||% input_source(),
           psm_index = choice,
           b_ion_color = input$vac14_b_color,
           y_ion_color = input$vac14_y_color
@@ -1913,7 +1927,7 @@
     completed_signature(NULL)
     status(list(
       type = "running",
-      message = if (identical(input$vac14_source, "upload")) {
+      message = if (identical(input_source(), "upload")) {
         "Reading mzIdentML and MGF files…"
       } else {
         "Loading built-in PTM benchmark…"
@@ -1923,7 +1937,7 @@
       loaded <- shiny::withProgress(message = "Loading peptide-spectrum matches", value = 0, {
         shiny::incProgress(0.15, detail = "Preparing benchmark or input files")
 
-        if (identical(input$vac14_source, "upload")) {
+        if (identical(input_source(), "upload")) {
           selected <- .protvis_vac14_prepare_uploads(
             input$vac14_mzid,
             input$vac14_mgf
@@ -1934,6 +1948,7 @@
             selected$mgf,
             selected$source
           )
+          answer$fragmentation <- input$vac14_fragmentation %||% "CID/HCD"
         } else if (identical(
           input$vac14_ptm_type %||% "phosphorylation",
           "acetylation"
