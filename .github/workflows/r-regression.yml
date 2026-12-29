@@ -9,7 +9,9 @@ on:
 
 jobs:
   testthat:
-    runs-on: ubuntu-24.04
+    # Bioconductor 3.22 provides official Windows binaries for BiocParallel.
+    # Linux source builds currently fail against the newer Boost headers.
+    runs-on: windows-2025
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -18,19 +20,16 @@ jobs:
         with:
           # Match the R 4.5 environment used for the paper regression.
           r-version: '4.5.0'
-          use-public-rspm: true
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           # ShinyWGCNA is an optional, non-CRAN module; the default all-Suggests
           # solver cannot resolve it. Install hard dependencies and the optional
           # analysis engines exercised by the test suite explicitly.
           dependencies: '"hard"'
-          # Use an exact CRAN version; any::BH does not constrain the version.
-          # BiocParallel's Boost 1.87 compatibility patch fails against BH 1.93.
-          extra-packages: cran::BH@1.87.0-1, any::testthat, any::pkgload, any::fgsea, any::clusterProfiler, any::enrichplot, any::ggpubr, any::pathview, any::golem, any::QFeatures, github::junjunlab/GseaVis
+          extra-packages: any::testthat, any::pkgload, any::fgsea, any::clusterProfiler, any::enrichplot, any::ggpubr, any::pathview, any::golem, any::QFeatures, github::junjunlab/GseaVis
           needs: check
       - name: Run full testthat suite
         shell: Rscript {0}
         run: |
-          stopifnot(packageVersion("BH") == "1.87.0-1")
+          stopifnot(requireNamespace("BiocParallel", quietly = TRUE))
           testthat::test_local(".", reporter = "summary", stop_on_failure = TRUE)
