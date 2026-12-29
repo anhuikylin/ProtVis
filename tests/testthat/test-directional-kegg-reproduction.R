@@ -80,7 +80,7 @@ test_that("archived directional KEGG reproduces compareCluster semantics", {
   ))
   expect_true(all(
     result$Analysis_mode ==
-      "Figure 3 compareCluster reproduction"
+      "Built-in DEP workflow"
   ))
 
   objects <- attr(result, "comparecluster_objects")
@@ -118,7 +118,7 @@ test_that("archived reproduction rejects non-archived DEP provenance", {
   expect_false(status$ok)
   expect_match(
     status$message,
-    "Figure 3 benchmark requires DEP > Figure 3 reference workflow",
+    "The built-in KEGG workflow requires DEP > Built-in DEP workflow",
     fixed = TRUE
   )
 })
