@@ -9,13 +9,15 @@ on:
 
 jobs:
   testthat:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: r-lib/actions/setup-pandoc@v2
       - uses: r-lib/actions/setup-r@v2
         with:
+          # Match the R 4.5 environment used for the paper regression.
+          r-version: '4.5.0'
           use-public-rspm: true
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
@@ -23,7 +25,8 @@ jobs:
           # solver cannot resolve it. Install hard dependencies and the optional
           # analysis engines exercised by the test suite explicitly.
           dependencies: '"hard"'
-          extra-packages: any::testthat, any::pkgload, any::fgsea, any::clusterProfiler, any::enrichplot, any::ggpubr, any::pathview, any::golem, any::QFeatures, github::junjunlab/GseaVis
+          # BiocParallel's Boost 1.87 compatibility patch fails against BH 1.93.
+          extra-packages: any::BH@1.87.0-1, any::testthat, any::pkgload, any::fgsea, any::clusterProfiler, any::enrichplot, any::ggpubr, any::pathview, any::golem, any::QFeatures, github::junjunlab/GseaVis
           needs: check
       - name: Run full testthat suite
         shell: Rscript {0}
