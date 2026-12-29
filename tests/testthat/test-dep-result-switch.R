@@ -6,7 +6,7 @@ test_that("DEP plot selection is local to each comparison and preserves counts",
   )
   expect_identical(.protvis_dep_count_plot(result)$data$Protein_number, c(2L, 1L, 1L))
   state <- shiny::reactiveValues()
-  shiny::testServer(DEP_analysis_server, args = list(shared_state = state), {
+  shiny::testServer(.protvis_dep_base_server, args = list(shared_state = state), {
     session$flushReact()
     rv$compare_data <- data.frame(Group1 = c("A", "B"), Group2 = c("C", "D"))
     rv$dep_results <- list(A_vs_C = result, B_vs_D = result)

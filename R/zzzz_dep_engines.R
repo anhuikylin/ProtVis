@@ -344,15 +344,15 @@
   data <- classified$data
   keep <- base::is.finite(data$.pv_logFC) &
     base::is.finite(data$.pv_significance) &
-    data$.pv_significance >= 0
+    data$.pv_significance >= 0 & data$.pv_significance <= 1
   data <- data[keep, , drop = FALSE]
   if (!base::nrow(data)) {
     return(.protvis_dep_engine_empty_plot("No finite statistics for volcano plot"))
   }
 
-  data$.pv_minus_log10 <- -base::log10(
-    base::pmax(data$.pv_significance, .Machine$double.xmin)
-  )
+  plot_p <- data$.pv_significance
+  plot_p[plot_p == 0] <- .Machine$double.xmin
+  data$.pv_minus_log10 <- -base::log10(plot_p)
   ggplot2::ggplot(
     data,
     ggplot2::aes(

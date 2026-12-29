@@ -432,6 +432,14 @@ overview_ui <- function(id) {
             shiny::conditionalPanel(
               "output.paper_source !== 'yes'", ns = ns,
               shiny::selectInput(
+                ns("cum_scale"), "Active matrix scale",
+                choices = c("From recorded scale" = "auto",
+                            "Linear intensity" = "linear",
+                            "Log2 (no additive offset)" = "log2"),
+                selected = "auto"
+              ),
+              shiny::helpText("For an unknown imported scale, choose only if verified. Standardized or offset-transformed values cannot be treated as raw abundance."),
+              shiny::selectInput(
                 ns("cum_mode"),
                 "Curve mode",
                 choices = c(
@@ -2173,53 +2181,22 @@ overview_server <- function(id, shared_state) {
     compute_cum_abundance_curves <- function(show_warning = FALSE) { base::tryCatch({
       rv$cum_error <- NULL
       if (is.na(paper_source())) {
-        stop("B73/Y12 samples detected but the study proteins could not be verified. Reload Maxquant_Export.xlsx or select Active expression matrix.", call. = FALSE)
+        stop("B73/Y12 samples detected but the study quantitative values could not be verified. Reload Maxquant_Export.xlsx or select Active expression matrix.", call. = FALSE)
       }
       if (paper_source()) {
         rv$cum_curves <- paper_curves()
+        rv$cum_description <- "Figure 4D · 12,300 protein rows · 6 precursor MS1 channels"
         return(invisible(NULL))
       }
-      mat <- NULL
-      ds <- base::tryCatch(shared_state$dataset, error = function(e) NULL); nc_corr <- base::tryCatch(if (base::isS4(ds)) methods::slot(ds, "analysis_results")$noise_correction$corrected else ds$analysis_results$noise_correction$corrected, error = function(e) NULL); expr_mat <- base::tryCatch(if (base::isS4(ds)) methods::slot(ds, "expression_data") else ds$expression_data, error = function(e) NULL); if (!base::is.null(nc_corr)) {
-        mat <- base::as.matrix(nc_corr)
-      } else if (!base::is.null(expr_mat)) {
-        mat <- base::as.matrix(expr_mat)
-      } else if (!base::is.null(rv$transformed_matrix)) {
-        mat <- base::as.matrix(rv$transformed_matrix)
-        storage.mode(mat) <- "numeric"
-        finite_vals <- mat[base::is.finite(mat)]
-        if (base::length(finite_vals) > 0L && base::max(finite_vals) <= 100) {
-          mat <- 2^mat
-        }
-      } else if (!base::is.null(rv$normalized_matrix)) {
-        mat <- base::as.matrix(rv$normalized_matrix)
-        storage.mode(mat) <- "numeric"
-        finite_vals <- mat[base::is.finite(mat)]
-        if (base::length(finite_vals) > 0L && base::max(finite_vals) <= 100) {
-          mat <- 2^mat
-        }
+      ds <- shared_state$dataset
+      mat <- .pv_cum_active_matrix(ds, input$cum_scale %||% "auto")
+      description <- attr(mat, "abundance_source")
+      rn <- rownames(mat)
+      if (!is.null(rn) && any(startsWith(rn, "REV__"))) {
+        mat <- mat[!startsWith(rn, "REV__"), , drop = FALSE]
       }
-
-      if (base::is.null(mat) || base::ncol(mat) == 0L || base::nrow(mat) == 0L) {
-        rv$cum_curves <- NULL
-        if (base::isTRUE(show_warning)) {
-          shiny::showNotification(
-            "No abundance matrix available. Please load data first.",
-            type = "warning"
-          )
-        }
-        return()
-      }
-
-      storage.mode(mat) <- "numeric"
-      rn <- base::rownames(mat)
-      if (!base::is.null(rn) && base::any(base::startsWith(rn, "REV__"))) {
-        mat <- mat[!base::startsWith(rn, "REV__"), , drop = FALSE]
-      }
-      finite_vals <- mat[base::is.finite(mat)]
-      if (FALSE) {
-        mat <- 2^mat
-      }
+      rv$cum_description <- paste0(description, " · ", nrow(mat),
+                                   " protein rows · ", ncol(mat), " channels")
 
       sample_names <- base::colnames(mat)
       if (base::is.null(sample_names)) {
@@ -2349,16 +2326,14 @@ overview_server <- function(id, shared_state) {
     })
 
     # Invalidate stale plots without starting a calculation on load or input changes.
-    shiny::observeEvent(list(shared_state$dataset, input$cum_source, input$cum_mode), {
+    shiny::observeEvent(list(shared_state$dataset, input$cum_source, input$cum_mode, input$cum_scale), {
       rv$cum_curves <- NULL
       rv$cum_error <- NULL
     }, priority = 10)
 
     output$cum_origin <- shiny::renderText({
       shiny::req(rv$cum_curves)
-      if (identical(rv$cum_curves$type[[1L]], "precursor"))
-        " · Figure 4D · 6 precursor MS1 channels"
-      else " · Active expression matrix"
+      paste0(" · ", rv$cum_description)
     })
     output$cum_ready <- shiny::renderText({
       if (!is.null(rv$cum_curves) && nrow(rv$cum_curves) > 0L) "yes" else "no"
@@ -2401,39 +2376,133 @@ overview_server <- function(id, shared_state) {
   })
 }
 
-# Restored matrices may lack reporter_example. Require the full sample design
-# and an exact study protein set before substituting the separate MS1 data.
-.pv_figure4d_source <- function(d) {
-  if (is.null(d)) return(FALSE)
-  if (.pv_example(d)) return(TRUE)
-  m <- d$expression_data
+# Verify both channel identity and quantitative values. Neither a reporter flag
+# nor matching protein/sample names alone is evidence of the archived study.
+.pv_study_matrix <- function(d) {
+  if (is.null(d$expression_data)) return(NULL)
+  m <- as.matrix(d$expression_data)
   design <- .pv_pub_design()
-  if (!identical(ncol(m), nrow(design))) return(FALSE)
+  if (ncol(m) != nrow(design) || is.null(colnames(m))) return(NULL)
   key <- function(x) {
     x <- trimws(as.character(x))
     stage <- sub("_[123]$", "", x)
     paste0(.protvis_dep_paper_key(stage), substring(x, nchar(stage) + 1L))
   }
-  matches <- function(x) {
-    length(x) == nrow(design) &&
-      (setequal(key(x), key(design$sample_id)) ||
-       setequal(sub("^X", "", x), design$channel))
+  index <- match(key(colnames(m)), key(design$sample_id))
+  valid <- function(x) length(x) == nrow(design) && !anyNA(x) && !anyDuplicated(x)
+  if (!valid(index)) index <- match(sub("^X", "", colnames(m)), design$channel)
+  if (!valid(index)) {
+    info <- d$sample_info
+    if (!is.data.frame(info) || nrow(info) != ncol(m)) return(NULL)
+    # Tie legacy short sample labels to their actual reporter channel IDs.
+    for (field in intersect(c("sample_id", "maxquant_id", "channel"), names(info))) {
+      row <- match(colnames(m), as.character(info[[field]]))
+      if (!valid(row)) next
+      for (channel in intersect(c("maxquant_id", "channel"), names(info))) {
+        index <- match(sub("^X", "", as.character(info[[channel]][row])), design$channel)
+        if (valid(index)) break
+      }
+      if (valid(index)) break
+    }
   }
+  if (!valid(index)) return(NULL)
   info <- d$sample_info
-  if (!any(vapply(list(colnames(m), info$sample_id, info$maxquant_id, info$channel),
-                  matches, logical(1)))) return(FALSE)
+  if (is.data.frame(info) && "group" %in% names(info)) {
+    aliases <- c(list(rownames(info)), unname(as.list(info[intersect(
+      c("sample_id", "maxquant_id", "channel"), names(info))])))
+    rows <- lapply(aliases, function(x) match(colnames(m), as.character(x)))
+    aligned <- Filter(valid, rows)
+    if (!length(aligned)) return(NULL)
+    actual <- .protvis_dep_paper_key(info$group[aligned[[1L]]])
+    expected <- .protvis_dep_paper_key(design$group[index])
+    short <- sub("_Root_V1_V2$", "_Root_V2", expected)
+    short <- sub("_Shoot_VE_V2$", "_Shoot_VE", short)
+    short <- sub("_Shoot_V4_V8$", "_Shoot_V4", short)
+    if (!all(!is.na(actual) & (actual == expected | actual == short))) return(NULL)
+  }
+  m <- m[, order(index), drop = FALSE]
+  colnames(m) <- design$sample_id
+  m
+}
 
-  # Maxquant_Export.xlsx at import, after correction and after reverse removal.
-  expected <- c("12300" = "00935aa3476c9bc231b2739906faa5f1",
-                "11051" = "0150e50497f8316b89a75d8d07ccf2ce",
-                "11050" = "36d8fd5457c02a157425736e643f453a")
-  checksum <- expected[as.character(nrow(m))]
-  if (is.na(checksum) || is.null(rownames(m))) return(NA)
+.pv_study_matrix_fingerprint <- function(m) {
+  if (is.null(m) || !is.numeric(m) || is.null(rownames(m)) ||
+      anyDuplicated(rownames(m)) || any(is.infinite(m)) || any(is.nan(m))) return(NA_character_)
+  m <- m[order(rownames(m), method = "radix"), , drop = FALSE]
+  values <- as.numeric(m)
+  values[is.na(values)] <- NA_real_
   path <- tempfile()
-  on.exit(unlink(path), add = TRUE)
-  ids <- sort(rownames(m), method = "radix")
-  writeBin(charToRaw(paste(ids, collapse = "\n")), path)
-  if (tools::md5sum(path) == checksum) TRUE else NA
+  on.exit(unlink(path))
+  # Round only for the identity check, not for any analysis or output.
+  writeBin(c(charToRaw(paste(rownames(m), collapse = "\n")),
+             writeBin(signif(values, 12), raw(), endian = "little")), path)
+  unname(tools::md5sum(path))
+}
+
+.pv_study_matrix_stage <- function(d) {
+  if (is.null(d)) return(NULL)
+  m <- .pv_study_matrix(d)
+  if (is.null(m)) return(NULL)
+  expected <- c(raw = "78e5a9ee4213b1a801b5fbb5c2ab4048",
+    corrected = "48a79dc80eaeddfd94a1c5d74ef017a9",
+    corrected_no_decoys = "f252b19df80f7db1f59b09dbdb934c2a",
+    S4 = "ecc2af7e2ef12045e4422601a59fe5a4",
+    transformed = "17a9de04b10700677f70ca6b776b404b",
+    transformed_no_decoys = "e733528aec3e0eee03b3280562f4d34c",
+    imputed = "af1cc26342b77122068a36d2adcff516",
+    normalized = "5911c434fe68fcc7934e79b05f37883c")
+  idx <- match(.pv_study_matrix_fingerprint(m), expected)
+  if (is.na(idx)) NA_character_ else names(expected)[idx]
+}
+
+.pv_figure4d_source <- function(d) {
+  stage <- .pv_study_matrix_stage(d)
+  if (is.null(stage)) FALSE else if (is.na(stage)) NA else TRUE
+}
+
+# Active means the active matrix, never an earlier correction or a guessed
+# magnitude. Known non-abundance scales are not reversible by exponentiation.
+.pv_cum_active_matrix <- function(d, requested = "auto") {
+  if (is.null(d) || is.null(d$expression_data) || !length(d$expression_data))
+    stop("No active expression matrix. Load data first.", call. = FALSE)
+  m <- as.matrix(d$expression_data)
+  if (!is.numeric(m) || !nrow(m) || !ncol(m))
+    stop("No numeric active expression matrix.", call. = FALSE)
+  stage <- .pv_study_matrix_stage(d)
+  scale <- tolower(d$metadata$expression_scale %||% "unknown")
+  if (length(stage) && !is.na(stage)) {
+    scale <- if (stage %in% c("raw", "corrected", "corrected_no_decoys", "S4")) "linear"
+      else if (stage == "normalized") "standardized" else "log2"
+  }
+  if (scale == "raw") scale <- "linear"
+  normalization <- tolower(d$analysis_results$normalization$method %||% "none")
+  if ((!length(stage) || is.na(stage)) &&
+      !normalization %in% c("none", "identity", "unknown", ""))
+    stop("Active matrix is normalized, not original abundance. Select a linear intensity matrix.", call. = FALSE)
+  if (!scale %in% c("linear", "log2", "unknown"))
+    stop("Active matrix is standardized or on a non-reversible scale. Select a linear intensity matrix.", call. = FALSE)
+  if (scale == "unknown") scale <- requested
+  else if (requested != "auto" && requested != scale)
+    stop("Selected scale conflicts with the recorded matrix scale.", call. = FALSE)
+  if (!scale %in% c("linear", "log2"))
+    stop("Active matrix scale is unknown. Select a verified scale.", call. = FALSE)
+  if (scale == "log2") {
+    method <- tolower(.protvis_norm_transformation_method(d))
+    if (!length(stage) || is.na(stage)) {
+      # General log2(x + offset + pseudocount) is not plain log2(x).
+      # A recorded transform without its original offset must not be guessed.
+      if (method == "log2")
+        stop("Log2 transformation includes an additive offset. Select the original linear matrix.", call. = FALSE)
+      if (method %in% c("unknown", "none", "identity") && requested != "log2")
+        stop("Log2 transform is not fully documented. Confirm plain log2 or select the original linear matrix.", call. = FALSE)
+    }
+    m <- 2^m
+  }
+  if (any(is.infinite(m)) || any(m < 0, na.rm = TRUE))
+    stop("Abundance values must be finite and non-negative.", call. = FALSE)
+  attr(m, "abundance_source") <- paste0("Active expression matrix (", scale,
+    if (scale == "log2") " back-transformed" else "", ")")
+  m
 }
 
 # Figure 4D uses six raw MS1 channels, independently ranked before accumulation.

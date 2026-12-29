@@ -902,9 +902,9 @@ gsea_ui <- function(id) {
 # The active object and the user's DEP results remain untouched.
 .protvis_gsea_study_input <- function(dataset, comparisons) {
   if (is.null(dataset$expression_data)) return(NULL)
-  m <- as.matrix(dataset$expression_data)
+  m <- .pv_study_matrix(dataset)
   design <- .pv_pub_design()
-  if (is.null(rownames(m)) || !identical(dim(m), c(11050L,30L)) || !setequal(colnames(m),design$sample_id) ||
+  if (is.null(m) || is.null(rownames(m)) || !identical(dim(m), c(11050L,30L)) || !setequal(colnames(m),design$sample_id) ||
       !is.numeric(m) || any(!is.finite(m))) return(NULL)
   m <- m[order(rownames(m),method="radix"),design$sample_id,drop=FALSE]
   path <- tempfile()
@@ -1447,6 +1447,24 @@ gsea_ui <- function(id) {
 }
 
 
+# Cache scope excludes GSEA's own appended run, but includes the actual
+# project, active matrix, sample metadata, DEP run records and fit values.
+.protvis_gsea_dep_context <- function(state) {
+  d <- state$dataset
+  history <- d$process_info$history %||% list()
+  history <- Filter(function(x) any(grepl("differential|^DEP$", x$stage %||% "",
+                                        ignore.case = TRUE)), history)
+  list(workdir = state$workdir, project = d$metadata$project_key,
+       matrix = d$expression_data, samples = d$sample_info,
+       active_run = d$metadata$workflow$active_matrix_run_id,
+       dep = d$analysis_results$DEP, differential = d$analysis_results$differential_analysis,
+       shared_dep = state$dep_results, history = history)
+}
+
+.protvis_gsea_selected <- function(input, available) {
+  intersect(input %||% character(), available)
+}
+
 #' GSEA module server
 
 #' GSEA module server
@@ -1482,18 +1500,12 @@ gsea_server <- function(id, shared_state = NULL) {
     )
 
     load_previous_dep_results <- function() {
-      results <- shared_state$dep_results %||% list()
       dataset <- shared_state$dataset
+      # A session-level list can outlive a project switch. Prefer results
+      # attached to the current object, not the unowned shared list.
+      results <- list()
       provenance <- list()
       source <- NULL
-
-      if (length(results)) {
-        source <- "Current session DEP results"
-        if (inherits(dataset, "ProtVis_dataset")) {
-          provenance <-
-            dataset$analysis_results$DEP$provenance %||% list()
-        }
-      }
 
       if (!length(results) &&
           inherits(dataset, "ProtVis_dataset")) {
@@ -1521,7 +1533,11 @@ gsea_server <- function(id, shared_state = NULL) {
         }
         if (nzchar(step7) && file.exists(step7)) {
           dataset7 <- .protvis_load_stage_dataset(step7)
-          if (!is.null(dataset7)) {
+          same_project <- is.null(dataset) ||
+            (!is.null(dataset7) && identical(dataset7$expression_data, dataset$expression_data) &&
+             identical(dataset7$sample_info, dataset$sample_info) &&
+             identical(dataset7$metadata$project_key, dataset$metadata$project_key))
+          if (!is.null(dataset7) && same_project) {
             dep <- dataset7$analysis_results$DEP %||% list()
             results <- dep$results %||% list()
             provenance <- dep$provenance %||% list()
@@ -1548,11 +1564,33 @@ gsea_server <- function(id, shared_state = NULL) {
       )
     }
 
+    previous_context <- shiny::reactiveVal()
+    shiny::observe({
+      context <- .protvis_gsea_dep_context(shared_state)
+      old <- shiny::isolate(previous_context())
+      if (!identical(context, old)) {
+        previous_context(context)
+        previous_dep_val(list(results = list(), provenance = list(), source = NULL))
+        archived_val(NULL)
+        gsea_res_val(NULL)
+        top_df_val(NULL)
+        shiny::updateSelectInput(session, "focus_comparison", choices = character(), selected = character())
+        shiny::updateSelectInput(session, "curve_key", choices = character(), selected = character())
+      }
+    }, priority = 100)
+
     # A new ranking must never be shown with the preceding run's curve.
     shiny::observeEvent(list(input$archive_reproduction_source, input$archive_rank_metric,
                              input$archive_filter_mode, input$archive_p_metric, input$archive_p_cutoff,
                              input$archive_abs_logfc, input$archive_seed,
                              input$archive_pathway, input$dep_comparisons), {
+      archived_val(NULL)
+    }, ignoreInit = TRUE, priority = 10)
+
+    shiny::observeEvent(list(input$analysis_mode, input$expr_file, input$group_file,
+                             input$ko_file, input$minGSSize, input$maxGSSize), {
+      gsea_res_val(NULL)
+      top_df_val(NULL)
       archived_val(NULL)
     }, ignoreInit = TRUE, priority = 10)
 
@@ -1578,9 +1616,10 @@ gsea_server <- function(id, shared_state = NULL) {
 
       previous_dep_val(bundle)
       comparisons <- names(bundle$results)
-      if (any(.protvis_gsea_stage(comparisons) %in% c("Shoot_VE-V2","Shoot_V4-V8")) &&
-          isTRUE(.pv_figure4d_source(shared_state$dataset))) {
+      if (isTRUE(.pv_figure4d_source(shared_state$dataset))) {
         shiny::updateRadioButtons(session, "archive_reproduction_source", selected = "figure_archive")
+      } else {
+        shiny::updateRadioButtons(session, "archive_reproduction_source", selected = "previous_dep")
       }
       rootve <- .protvis_gsea_rootve_comparison(comparisons)
 
@@ -1591,6 +1630,8 @@ gsea_server <- function(id, shared_state = NULL) {
         selected = rootve
       )
 
+      shiny::updateCheckboxGroupInput(session, "dep_comparisons",
+                                      choices = comparisons, selected = comparisons)
       archived_val(NULL)
       shiny::showNotification(
         paste0(
@@ -1616,7 +1657,7 @@ gsea_server <- function(id, shared_state = NULL) {
             class = "small mt-2",
             shiny::span(
               if (exact_focus) {
-                "✓ Bundled Root_VE workflow data are available."
+                "Load DEP results from the verified study before reproduction."
               } else {
                 "No previous DEP results loaded."
               },
@@ -1653,7 +1694,7 @@ gsea_server <- function(id, shared_state = NULL) {
         if (exact_focus) {
           shiny::span(
             paste0(
-              "Only Root_VE map00940 uses the archived curve. All other results require DEP."
+              "Verified study data are required for archived curves. Select a loaded DEP comparison."
             ),
             class = "text-success"
           )
@@ -1687,7 +1728,6 @@ gsea_server <- function(id, shared_state = NULL) {
         selected %||% comparisons,
         comparisons
       )
-      if (!length(selected)) selected <- comparisons
 
       shiny::checkboxGroupInput(
         session$ns("dep_comparisons"),
@@ -1711,6 +1751,10 @@ gsea_server <- function(id, shared_state = NULL) {
 
     shiny::observeEvent(input$study_pairs, {
       available <- names(previous_dep_val()$results)
+      if (!isTRUE(.pv_figure4d_source(shared_state$dataset))) {
+        shiny::showNotification("The study shortcut requires verified B73/Y12 study values.", type = "warning")
+        return()
+      }
       stages <- c("Shoot_VE-V2", "Shoot_V4-V8")
       key <- .protvis_gsea_stage(available)
       pairs <- available[match(stages, key)]
@@ -1783,11 +1827,14 @@ gsea_server <- function(id, shared_state = NULL) {
       if (!length(comparisons)) return()
 
       selected <- intersect(
-        input$dep_comparisons %||% comparisons,
+        input$dep_comparisons %||% character(),
         comparisons
       )
-      if (!length(selected)) selected <- comparisons
 
+      if (!length(selected)) {
+        shiny::updateSelectInput(session, "focus_comparison", choices = character(), selected = character())
+        return()
+      }
       current <- input$focus_comparison %||% ""
       rootve <- .protvis_gsea_rootve_comparison(selected)
       focus <- if (current %in% selected) {
@@ -1806,6 +1853,9 @@ gsea_server <- function(id, shared_state = NULL) {
 
     shiny::observeEvent(input$run, {
       mode <- input$analysis_mode %||% "standard"
+      archived_val(NULL)
+      gsea_res_val(NULL)
+      top_df_val(NULL)
 
       if (identical(mode, "archived")) {
         bundle <- previous_dep_val()
@@ -1825,25 +1875,7 @@ gsea_server <- function(id, shared_state = NULL) {
 
         available <- names(dep_results)
         root_name <- "B73_Root_VE_vs_Y12_Root_VE"
-        if (identical(source_mode, "figure_archive") &&
-            !root_name %in% available) {
-          available <- c(root_name, available)
-        }
-
-        selected <- intersect(
-          input$dep_comparisons %||% character(),
-          available
-        )
-        if (!length(selected)) {
-          selected <- if (identical(
-            source_mode,
-            "figure_archive"
-          )) {
-            root_name
-          } else {
-            character()
-          }
-        }
+        selected <- .protvis_gsea_selected(input$dep_comparisons, available)
         if (!length(selected)) {
           shiny::showNotification(
             "Select at least one DEP comparison.",
@@ -1873,6 +1905,13 @@ gsea_server <- function(id, shared_state = NULL) {
         }
         built_in <- shiny::req(catalog())
         dataset <- shared_state$dataset
+        if (identical(source_mode, "figure_archive") &&
+            !isTRUE(.pv_figure4d_source(dataset))) {
+          archived_val(NULL)
+          shiny::showNotification("Study reproduction requires verified B73/Y12 study values. Select recalculation from loaded DEP for user data.",
+                                  type = "error", duration = 8)
+          return()
+        }
         dep <- dataset$analysis_results$differential_analysis
         shoots <- selected[.protvis_gsea_stage(selected) %in% c("Shoot_VE-V2","Shoot_V4-V8")]
         study_input <- NULL
@@ -1894,11 +1933,6 @@ gsea_server <- function(id, shared_state = NULL) {
           use_exact_root <- bundled && identical(comparison, root_name) && term == "map00940"
           stage <- .protvis_gsea_stage(comparison)
           verified <- comparison %in% shoots && !is.null(study_input) && term %in% names(.pf_terms)
-          study <- bundled && isTRUE(dep$legacy) && term %in% names(.pf_terms) &&
-            comparison %in% c("Shoot_VE-V2", "Shoot_V4-V8") &&
-            !is.null(dep$fits[[comparison]]) &&
-            identical(dep$fits[[comparison]], dep_results[[comparison]])
-
           item <- if (use_exact_root) {
             tryCatch(.protvis_gsea_run_archived(seed = seed), error = function(e) e)
           } else if (verified) {
@@ -1907,9 +1941,6 @@ gsea_server <- function(id, shared_state = NULL) {
               z$metadata$Comparison <- comparison
               z
             }, error = function(e) e)
-          } else if (study) {
-            tryCatch(.protvis_gsea_study_item(dataset, comparison, term, built_in$sets),
-                     error = function(e) e)
           } else if (bundled && comparison %in% shoots && term %in% names(.pf_terms)) {
             simpleError("Study matrix not verified. Load normalized Maxquant_Export.xlsx or select Recalculate from loaded DEP result.")
           } else if (comparison %in% names(dep_results)) {

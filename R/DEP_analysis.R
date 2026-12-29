@@ -1037,8 +1037,10 @@ DEP_analysis_ui <- function(id) {
 .protvis_dep_volcano_plot <- function(result, params, up, down, ns) {
   p_metric <- params$volcano_p_metric %||% params$p_metric
   p <- suppressWarnings(as.numeric(result[[p_metric]]))
-  p[p <= 0 | !is.finite(p)] <- .Machine$double.xmin
-  plot_df <- result
+  valid <- is.finite(p) & p >= 0 & p <= 1 & is.finite(result$logFC)
+  plot_df <- result[valid, , drop = FALSE]
+  p <- p[valid]
+  p[p == 0] <- .Machine$double.xmin
   plot_df$.plot_p <- p
 
   ggplot2::ggplot(
@@ -2009,87 +2011,36 @@ DEP_analysis_server <- function(id, shared_state) {
           }
         )
 
+        heatmap_data <- shiny::reactive({
+          .protvis_dep_heatmap_matrix(rv$dep_results[[key]],
+            rv$dep_params$p_metric, input[[paste0("heatmap_top_", i)]] %||% 100L,
+            rv$dep_analysis_matrix %||% rv$normalized_matrix,
+            rv$sample_info, g1, g2)
+        })
+
+        draw_heatmap <- function(mat) {
+          .protvis_dep_draw_heatmap(mat, show_colnames = isTRUE(
+            input[[paste0("heatmap_show_colnames_", i)]]),
+            title = paste(g1, "vs", g2))
+        }
+
         output[[heatmap_id]] <- shiny::renderPlot({
-          result <- rv$dep_results[[key]]
-          sig <- result[result$regulation != "Not significant", , drop = FALSE]
-          shiny::validate(
-            shiny::need(nrow(sig) > 1L, "No significant proteins for the heatmap.")
-          )
-          metric <- rv$dep_params$p_metric
-          ord <- order(sig[[metric]], -abs(sig$logFC), na.last = NA)
-          top_n <- as.integer(input[[paste0("heatmap_top_", i)]] %||% 100L)
-          sig <- sig[head(ord, top_n), , drop = FALSE]
-          samples <- c(
-            as.character(rv$sample_info$sample_id[
-              as.character(rv$sample_info$group) == g1
-            ]),
-            as.character(rv$sample_info$sample_id[
-              as.character(rv$sample_info$group) == g2
-            ])
-          )
-          heatmap_source <- rv$dep_analysis_matrix %||% rv$normalized_matrix
-          samples <- intersect(samples, colnames(heatmap_source))
-          mat <- heatmap_source[
-            intersect(sig$ID, rownames(heatmap_source)),
-            samples,
-            drop = FALSE
-          ]
-          mat <- t(scale(t(mat)))
-          mat[!is.finite(mat)] <- 0
-          pheatmap::pheatmap(
-            mat,
-            cluster_rows = TRUE,
-            cluster_cols = TRUE,
-            show_colnames = isTRUE(
-              input[[paste0("heatmap_show_colnames_", i)]]
-            ),
-            show_rownames = FALSE,
-            main = paste(g1, "vs", g2)
-          )
+          mat <- heatmap_data()
+          shiny::validate(shiny::need(nrow(mat) > 0L && ncol(mat) > 0L,
+                                      "No significant proteins for the heatmap."))
+          draw_heatmap(mat)
         })
 
         output[[heatmap_download_id]] <- shiny::downloadHandler(
           filename = function() paste0("Heatmap_", key, ".pdf"),
           content = function(file) {
-            grDevices::pdf(
-              file,
+            mat <- heatmap_data()
+            shiny::req(nrow(mat) > 0L && ncol(mat) > 0L)
+            grDevices::pdf(file,
               width = input[[paste0("heatmap_width_", i)]] %||% 8,
-              height = input[[paste0("heatmap_height_", i)]] %||% 6
-            )
-            result <- rv$dep_results[[key]]
-            sig <- result[result$regulation != "Not significant", , drop = FALSE]
-            metric <- rv$dep_params$p_metric
-            ord <- order(sig[[metric]], -abs(sig$logFC), na.last = NA)
-            top_n <- as.integer(input[[paste0("heatmap_top_", i)]] %||% 100L)
-            sig <- sig[head(ord, top_n), , drop = FALSE]
-            samples <- c(
-              as.character(rv$sample_info$sample_id[
-                as.character(rv$sample_info$group) == g1
-              ]),
-              as.character(rv$sample_info$sample_id[
-                as.character(rv$sample_info$group) == g2
-              ])
-            )
-            heatmap_source <- rv$dep_analysis_matrix %||% rv$normalized_matrix
-            samples <- intersect(samples, colnames(heatmap_source))
-            mat <- heatmap_source[
-              intersect(sig$ID, rownames(heatmap_source)),
-              samples,
-              drop = FALSE
-            ]
-            mat <- t(scale(t(mat)))
-            mat[!is.finite(mat)] <- 0
-            pheatmap::pheatmap(
-              mat,
-              cluster_rows = TRUE,
-              cluster_cols = TRUE,
-              show_colnames = isTRUE(
-                input[[paste0("heatmap_show_colnames_", i)]]
-              ),
-              show_rownames = FALSE,
-              main = paste(g1, "vs", g2)
-            )
-            grDevices::dev.off()
+              height = input[[paste0("heatmap_height_", i)]] %||% 6)
+            on.exit(grDevices::dev.off(), add = TRUE)
+            draw_heatmap(mat)
           }
         )
 
@@ -2332,4 +2283,31 @@ DEP_analysis_server <- function(id, shared_state) {
   }
   if (!is.null(mapping)) info$group <- mapping
   info
+}
+
+
+# Use the same matrix and renderer for preview and PDF.
+.protvis_dep_heatmap_matrix <- function(result, metric, top_n, source, info, g1, g2) {
+  if (is.null(source) || is.null(result) || is.null(info)) return(matrix(numeric(), 0L, 0L))
+  sig <- result[!is.na(result$regulation) & result$regulation != "Not significant", , drop = FALSE]
+  ord <- order(sig[[metric]], -abs(sig$logFC), na.last = NA)
+  sig <- sig[head(ord, as.integer(top_n)), , drop = FALSE]
+  samples <- c(as.character(info$sample_id[as.character(info$group) == g1]),
+               as.character(info$sample_id[as.character(info$group) == g2]))
+  mat <- as.matrix(source[intersect(sig$ID, rownames(source)),
+                         intersect(samples, colnames(source)), drop = FALSE])
+  if (!nrow(mat) || !ncol(mat)) return(mat)
+  mat <- t(scale(t(mat)))
+  mat[!is.finite(mat)] <- 0
+  mat
+}
+
+.protvis_dep_draw_heatmap <- function(mat, show_colnames = FALSE, title = "") {
+  # Explicit breaks also protect constant matrices (e.g. one column).
+  limits <- range(mat)
+  breaks <- if (diff(limits) == 0) seq(limits[1] - 1, limits[2] + 1, length.out = 101L) else NA
+  pheatmap::pheatmap(mat, cluster_rows = nrow(mat) >= 2L,
+                     cluster_cols = ncol(mat) >= 2L,
+                     breaks = breaks, show_colnames = show_colnames,
+                     show_rownames = FALSE, main = title)
 }

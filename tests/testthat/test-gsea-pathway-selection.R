@@ -74,3 +74,49 @@ test_that("study ranking preserves both directions for the two Shoot stages", {
   }, numeric(2))
   expect_equal(round(as.numeric(es), 3), c(.302, .304, -.452, -.431, -.479, -.505))
 })
+
+test_that("empty GSEA comparison selection cannot run a hidden Root_VE comparison", {
+  expect_length(.protvis_gsea_selected(character(), "B73_Root_VE_vs_Y12_Root_VE"), 0)
+  expect_length(.protvis_gsea_selected(NULL, "B73_Root_VE_vs_Y12_Root_VE"), 0)
+})
+
+test_that("GSEA context invalidates on project or DEP changes but not its own output", {
+  state <- list(workdir = "A", dataset = list(expression_data = matrix(1,1,1)),
+                dep_results = list(A = data.frame(t = 1)))
+  prior <- .protvis_gsea_dep_context(state)
+  state$dataset$analysis_results$gsea <- list(result = 1)
+  expect_identical(.protvis_gsea_dep_context(state), prior)
+  state$dep_results$A$t <- 2
+  expect_false(identical(.protvis_gsea_dep_context(state), prior))
+  state$dep_results$A$t <- 1
+  state$workdir <- "B"
+  expect_false(identical(.protvis_gsea_dep_context(state), prior))
+})
+
+test_that("Shiny GSEA clears loaded results on project and DEP change", {
+  d <- create_protvis_dataset(data.frame(ID = "p", S1 = 1))
+  d$analysis_results$differential_analysis <- list(fits = list(A = data.frame(ID = "p", t = 1)))
+  state <- shiny::reactiveValues(dataset = d, workdir = tempdir())
+  shiny::testServer(gsea_server, args = list(shared_state = state), {
+    session$flushReact()
+    session$setInputs(load_previous_dep = 1, analysis_mode = "archived",
+                      archive_reproduction_source = "figure_archive",
+                      archive_pathway = "map00940", dep_comparisons = character())
+    expect_length(previous_dep_val()$results, 1)
+    session$setInputs(run = 1)
+    expect_null(saved_run())
+    saved_run(list(results = list(old = 1L)))
+    state$workdir <- file.path(tempdir(), "changed")
+    session$flushReact()
+    expect_null(saved_run())
+    expect_length(previous_dep_val()$results, 0)
+    session$setInputs(load_previous_dep = 2)
+    saved_run(list(results = list(old = 1L)))
+    d2 <- d
+    d2$analysis_results$differential_analysis$fits$A$t <- 2
+    state$dataset <- d2
+    session$flushReact()
+    expect_null(saved_run())
+    expect_length(previous_dep_val()$results, 0)
+  })
+})

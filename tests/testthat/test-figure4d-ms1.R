@@ -41,3 +41,25 @@ test_that("Automatic recognizes restored B73/Y12 matrices without the import fla
   colnames(other$expression_data) <- paste0("sample", 1:30)
   expect_false(.pv_figure4d_source(other))
 })
+
+test_that("the exact reporter values are required even when the import flag is present", {
+  d <- .pv_reporters()
+  expect_true(.pv_figure4d_source(d))
+  m <- as.matrix(d$expression_data)
+  i <- which(is.finite(m))[1]
+  m[i] <- m[i] * 2
+  d$expression_data <- as.data.frame(m)
+  expect_true(is.na(.pv_figure4d_source(d)))
+})
+
+test_that("active abundance uses the active matrix and never guesses its scale", {
+  m <- matrix(c(2,4,8,16),2)
+  d <- list(expression_data = m, metadata = list(expression_scale = "linear"),
+    analysis_results = list(noise_correction = list(corrected = m * 100)))
+  expect_equal(as.numeric(.pv_cum_active_matrix(d)), as.numeric(m))
+  d$metadata$expression_scale <- "unknown"
+  expect_error(.pv_cum_active_matrix(d), "unknown")
+  expect_equal(as.numeric(.pv_cum_active_matrix(d,"log2")), as.numeric(2^m))
+  d$metadata$expression_scale <- "standardized"
+  expect_error(.pv_cum_active_matrix(d,"linear"), "standardized")
+})

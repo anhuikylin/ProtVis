@@ -1,0 +1,18 @@
+test_that("B73/Y12 paper numeric regression retains stages, five DEP contrasts and six GSEA statistics", {
+  paths <- .pv_study_paths()
+  x <- protvis_reproduce(paths[1], paths[2], paths[3], permutations = 50000L)
+  expect_identical(dim(x$S4), c(11050L, 30L))
+  expect_identical(dim(x$S5), c(11050L, 30L))
+  expect_identical(dim(x$S6), c(11050L, 30L))
+  expect_identical(.pv_study_matrix_fingerprint(x$S4), "ecc2af7e2ef12045e4422601a59fe5a4")
+  expect_identical(.pv_study_matrix_fingerprint(x$S5), "af1cc26342b77122068a36d2adcff516")
+  expect_identical(.pv_study_matrix_fingerprint(x$S6), "5911c434fe68fcc7934e79b05f37883c")
+  expect_equal(x$S9$B73, c(2289L,2272L,2458L,2309L,2311L))
+  expect_equal(x$S9$Y12, c(1313L,1394L,1347L,1426L,1418L))
+  g <- do.call(rbind, lapply(x$GSEA, "[[", "summary"))
+  expect_equal(round(g$ES, 6), c(.301808,-.451669,-.479393,.304422,-.430928,-.505275))
+  expect_equal(round(g$NES, 6), c(.825359,-1.314536,-1.190128,.841142,-1.265276,-1.265772))
+  expect_equal(round(g$P, 8), c(.84294314,.00615988,.04943901,.81728365,.01029979,.03267935))
+  expect_equal(x$ORA$p, stats::phyper(x$ORA$hits-1, x$ORA$size,
+                  x$ORA$total-x$ORA$size, x$ORA$mapped, lower.tail = FALSE))
+})

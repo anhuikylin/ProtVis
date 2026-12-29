@@ -83,7 +83,7 @@ release_data_server <- function(id, shared_state) {
         for (obj_name in obj_names) {
           obj <- env[[obj_name]]
           out_file <- base::file.path(out_dir, paste0(obj_name, ".", format))
-          if (inherits(obj, "mass_dataset")) {
+          if (inherits(obj, c("mass_dataset", "ProtVis_dataset"))) {
             obj <- as_protvis_dataset(obj)
             if (format == "xlsx") {
               openxlsx::write.xlsx(

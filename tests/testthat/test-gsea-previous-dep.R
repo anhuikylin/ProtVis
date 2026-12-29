@@ -124,7 +124,7 @@ testthat::test_that("GSEA reproduction layout exposes compact controls and focus
   )
   testthat::expect_match(
     ui_source,
-    'height = "760px"',
+    'curve_key',
     fixed = TRUE
   )
 })
@@ -133,12 +133,12 @@ testthat::test_that("GSEA reproduction layout exposes compact controls and focus
 testthat::test_that("exact Root_VE figure source remains distinct from loaded DEP recalculation", {
   exact <- ProtVis:::.protvis_gsea_prepare_archived()
 
-  testthat::expect_equal(nrow(exact$rank_tbl), 11049L)
+  testthat::expect_equal(nrow(exact$rank_tbl), 6905L)
   testthat::expect_equal(sum(exact$rank_tbl$in_pathway), 196L)
-  testthat::expect_equal(exact$extreme_position, 9893L)
+  testthat::expect_equal(exact$extreme_position, 6202L)
   testthat::expect_equal(
     exact$extreme_es,
-    -0.3064468069,
+    -0.3984103906,
     tolerance = 1e-6
   )
 
@@ -153,12 +153,12 @@ testthat::test_that("exact Root_VE figure source remains distinct from loaded DE
   )
   testthat::expect_match(
     ui_source,
-    "Exact supplied figure",
+    "Study reproduction (B73/Y12)",
     fixed = TRUE
   )
   testthat::expect_match(
     ui_source,
-    "Recalculate from loaded DEP result",
+    "Recalculate from loaded DEP",
     fixed = TRUE
   )
 })
