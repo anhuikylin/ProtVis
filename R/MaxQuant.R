@@ -489,7 +489,7 @@ MaxQuant_server <- function(id, shared_state) {
       if (!reporter) shared_state$maxquant_raw_table <- raw_table
       .protvis_save_stage_dataset(dataset, save_path)
       shiny::showNotification(
-        "✅ MaxQuant output prepared; continue with Within-group Processing.",
+        "✅ MaxQuant output prepared; continue with Noise correction.",
         type = "message"
       )
     })

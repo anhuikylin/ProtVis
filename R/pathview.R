@@ -13,7 +13,7 @@ pathview_ui <- function(id) {
     primary = "#0d6efd",
     secondary = "#6c757d",
     success = "#198754",
-    base_font = bslib::font_google("Roboto")
+    base_font = bslib::font_collection("Roboto", "Arial", "sans-serif")
   )
   shiny::fluidPage(
     theme = my_theme,

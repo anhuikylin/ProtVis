@@ -24,7 +24,7 @@ test_that("extended normalization methods preserve matrix shape", {
 test_that("VSN runs on raw or back-transformed log data", {
   skip_if_not_installed("vsn")
   set.seed(2)
-  raw <- matrix(rexp(100, rate = 0.01) + 10, nrow = 20)
+  raw <- matrix(rexp(300, rate = 0.01) + 10, nrow = 60)
   rownames(raw) <- paste0("P", seq_len(nrow(raw)))
   colnames(raw) <- paste0("S", seq_len(ncol(raw)))
 
@@ -63,5 +63,6 @@ test_that("normalization UI exposes requested proteomics methods", {
   expect_match(html, "VSN", fixed = TRUE)
   expect_match(html, "Cyclic Loess", fixed = TRUE)
   expect_match(html, "RLR", fixed = TRUE)
-  expect_match(html, "Compare all methods", fixed = TRUE)
+  expect_match(html, "Run selected normalization", fixed = TRUE)
+  expect_false(grepl("Compare all methods", html, fixed = TRUE))
 })

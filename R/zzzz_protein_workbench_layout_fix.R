@@ -57,7 +57,7 @@ protein_workbench_ui <- function(id) {
           "(input['%s'] && input['%s'] !== '') || (input['%s'] && input['%s'].trim() !== '')",
           ns("accession"), ns("accession"), ns("sequence"), ns("sequence")
         ),
-        .protvis_pw_context_ui(id)
+        .protvis_pw_context_ui_v2(id)
       )
     )
   )

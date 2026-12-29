@@ -76,7 +76,7 @@ testthat::test_that("transcriptome GSEA keeps the complete DESeq2 ranked univers
   )
   testthat::expect_match(
     source,
-    "complete",
+    "geneList = ranks",
     ignore.case = TRUE
   )
   testthat::expect_false(grepl(

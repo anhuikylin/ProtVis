@@ -1034,11 +1034,25 @@ DEP_analysis_ui <- function(id) {
     )
 }
 
+.protvis_dep_heatmap_matrix <- function(result, source, samples, metric, top_n) {
+  if (is.null(source)) return(matrix(numeric(), 0L, 0L))
+  sig <- result[result$regulation %in% c("Upregulated", "Downregulated"), , drop = FALSE]
+  ord <- order(sig[[metric]], -abs(sig$logFC), na.last = NA)
+  ids <- intersect(sig$ID[head(ord, as.integer(top_n))], rownames(source))
+  mat <- as.matrix(source[ids, intersect(samples, colnames(source)), drop = FALSE])
+  if (!length(mat)) return(mat)
+  mat <- t(scale(t(mat)))
+  mat[!is.finite(mat)] <- 0
+  mat
+}
+
 .protvis_dep_volcano_plot <- function(result, params, up, down, ns) {
   p_metric <- params$volcano_p_metric %||% params$p_metric
   p <- suppressWarnings(as.numeric(result[[p_metric]]))
-  p[p <= 0 | !is.finite(p)] <- .Machine$double.xmin
-  plot_df <- result
+  keep <- is.finite(p) & p >= 0 & p <= 1 & is.finite(result$logFC)
+  plot_df <- result[keep, , drop = FALSE]
+  p <- p[keep]
+  p[p == 0] <- .Machine$double.xmin
   plot_df$.plot_p <- p
 
   ggplot2::ggplot(
@@ -2009,87 +2023,43 @@ DEP_analysis_server <- function(id, shared_state) {
           }
         )
 
-        output[[heatmap_id]] <- shiny::renderPlot({
+        heatmap_data <- shiny::reactive({
           result <- rv$dep_results[[key]]
-          sig <- result[result$regulation != "Not significant", , drop = FALSE]
-          shiny::validate(
-            shiny::need(nrow(sig) > 1L, "No significant proteins for the heatmap.")
+          info <- rv$sample_info
+          samples <- c(as.character(info$sample_id[info$group == g1]),
+                       as.character(info$sample_id[info$group == g2]))
+          mat <- .protvis_dep_heatmap_matrix(
+            result, rv$dep_analysis_matrix %||% rv$normalized_matrix, samples,
+            rv$dep_params$p_metric, input[[paste0("heatmap_top_", i)]] %||% 100L
           )
-          metric <- rv$dep_params$p_metric
-          ord <- order(sig[[metric]], -abs(sig$logFC), na.last = NA)
-          top_n <- as.integer(input[[paste0("heatmap_top_", i)]] %||% 100L)
-          sig <- sig[head(ord, top_n), , drop = FALSE]
-          samples <- c(
-            as.character(rv$sample_info$sample_id[
-              as.character(rv$sample_info$group) == g1
-            ]),
-            as.character(rv$sample_info$sample_id[
-              as.character(rv$sample_info$group) == g2
-            ])
-          )
-          heatmap_source <- rv$dep_analysis_matrix %||% rv$normalized_matrix
-          samples <- intersect(samples, colnames(heatmap_source))
-          mat <- heatmap_source[
-            intersect(sig$ID, rownames(heatmap_source)),
-            samples,
-            drop = FALSE
-          ]
-          mat <- t(scale(t(mat)))
-          mat[!is.finite(mat)] <- 0
+          shiny::validate(shiny::need(nrow(mat) && ncol(mat),
+            "No significant proteins or matching samples for the heatmap."))
+          mat
+        })
+
+        draw_heatmap <- function(mat) {
           pheatmap::pheatmap(
-            mat,
-            cluster_rows = TRUE,
-            cluster_cols = TRUE,
-            show_colnames = isTRUE(
-              input[[paste0("heatmap_show_colnames_", i)]]
-            ),
-            show_rownames = FALSE,
-            main = paste(g1, "vs", g2)
+            mat, cluster_rows = nrow(mat) >= 2L, cluster_cols = ncol(mat) >= 2L,
+            show_colnames = isTRUE(input[[paste0("heatmap_show_colnames_", i)]]),
+            show_rownames = FALSE, main = paste(g1, "vs", g2)
           )
+        }
+
+        output[[heatmap_id]] <- shiny::renderPlot({
+          draw_heatmap(heatmap_data())
         })
 
         output[[heatmap_download_id]] <- shiny::downloadHandler(
           filename = function() paste0("Heatmap_", key, ".pdf"),
           content = function(file) {
+            mat <- heatmap_data()
             grDevices::pdf(
               file,
               width = input[[paste0("heatmap_width_", i)]] %||% 8,
               height = input[[paste0("heatmap_height_", i)]] %||% 6
             )
-            result <- rv$dep_results[[key]]
-            sig <- result[result$regulation != "Not significant", , drop = FALSE]
-            metric <- rv$dep_params$p_metric
-            ord <- order(sig[[metric]], -abs(sig$logFC), na.last = NA)
-            top_n <- as.integer(input[[paste0("heatmap_top_", i)]] %||% 100L)
-            sig <- sig[head(ord, top_n), , drop = FALSE]
-            samples <- c(
-              as.character(rv$sample_info$sample_id[
-                as.character(rv$sample_info$group) == g1
-              ]),
-              as.character(rv$sample_info$sample_id[
-                as.character(rv$sample_info$group) == g2
-              ])
-            )
-            heatmap_source <- rv$dep_analysis_matrix %||% rv$normalized_matrix
-            samples <- intersect(samples, colnames(heatmap_source))
-            mat <- heatmap_source[
-              intersect(sig$ID, rownames(heatmap_source)),
-              samples,
-              drop = FALSE
-            ]
-            mat <- t(scale(t(mat)))
-            mat[!is.finite(mat)] <- 0
-            pheatmap::pheatmap(
-              mat,
-              cluster_rows = TRUE,
-              cluster_cols = TRUE,
-              show_colnames = isTRUE(
-                input[[paste0("heatmap_show_colnames_", i)]]
-              ),
-              show_rownames = FALSE,
-              main = paste(g1, "vs", g2)
-            )
-            grDevices::dev.off()
+            on.exit(grDevices::dev.off(), add = TRUE)
+            draw_heatmap(mat)
           }
         )
 

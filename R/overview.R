@@ -431,6 +431,9 @@ overview_ui <- function(id) {
             ),
             shiny::conditionalPanel(
               "output.paper_source !== 'yes'", ns = ns,
+              shiny::selectInput(ns("cum_scale"), "Matrix scale (if unrecorded)",
+                choices = c("Use recorded scale" = "auto", "Linear intensity" = "linear",
+                            "Log2 intensity" = "log2")),
               shiny::selectInput(
                 ns("cum_mode"),
                 "Curve mode",
@@ -2179,27 +2182,8 @@ overview_server <- function(id, shared_state) {
         rv$cum_curves <- paper_curves()
         return(invisible(NULL))
       }
-      mat <- NULL
-      ds <- base::tryCatch(shared_state$dataset, error = function(e) NULL); nc_corr <- base::tryCatch(if (base::isS4(ds)) methods::slot(ds, "analysis_results")$noise_correction$corrected else ds$analysis_results$noise_correction$corrected, error = function(e) NULL); expr_mat <- base::tryCatch(if (base::isS4(ds)) methods::slot(ds, "expression_data") else ds$expression_data, error = function(e) NULL); if (!base::is.null(nc_corr)) {
-        mat <- base::as.matrix(nc_corr)
-      } else if (!base::is.null(expr_mat)) {
-        mat <- base::as.matrix(expr_mat)
-      } else if (!base::is.null(rv$transformed_matrix)) {
-        mat <- base::as.matrix(rv$transformed_matrix)
-        storage.mode(mat) <- "numeric"
-        finite_vals <- mat[base::is.finite(mat)]
-        if (base::length(finite_vals) > 0L && base::max(finite_vals) <= 100) {
-          mat <- 2^mat
-        }
-      } else if (!base::is.null(rv$normalized_matrix)) {
-        mat <- base::as.matrix(rv$normalized_matrix)
-        storage.mode(mat) <- "numeric"
-        finite_vals <- mat[base::is.finite(mat)]
-        if (base::length(finite_vals) > 0L && base::max(finite_vals) <= 100) {
-          mat <- 2^mat
-        }
-      }
-
+      ds <- shared_state$dataset
+      mat <- .pv_active_intensity(ds, input$cum_scale %||% "auto")
       if (base::is.null(mat) || base::ncol(mat) == 0L || base::nrow(mat) == 0L) {
         rv$cum_curves <- NULL
         if (base::isTRUE(show_warning)) {
@@ -2216,10 +2200,6 @@ overview_server <- function(id, shared_state) {
       if (!base::is.null(rn) && base::any(base::startsWith(rn, "REV__"))) {
         mat <- mat[!base::startsWith(rn, "REV__"), , drop = FALSE]
       }
-      finite_vals <- mat[base::is.finite(mat)]
-      if (FALSE) {
-        mat <- 2^mat
-      }
 
       sample_names <- base::colnames(mat)
       if (base::is.null(sample_names)) {
@@ -2228,8 +2208,9 @@ overview_server <- function(id, shared_state) {
       }
 
       sample_groups <- NULL
-      if (!base::is.null(rv$sample_info) && base::is.data.frame(rv$sample_info)) {
-        si <- rv$sample_info
+      if (!base::is.null(ds$sample_info) && base::is.data.frame(ds$sample_info)) {
+        si <- ds$sample_info
+        if ("sample_id" %in% names(si)) si$sample <- si$sample_id
         si_cols_lower <- base::tolower(base::colnames(si))
         acc_idx <- base::which(si_cols_lower %in% base::c("genotype", "accession"))
         if (base::length(acc_idx) > 0L) {
@@ -2252,8 +2233,9 @@ overview_server <- function(id, shared_state) {
           sample_groups <- prefixes
         }
       }
-      if (base::is.null(sample_groups) && !base::is.null(rv$sample_info) && base::is.data.frame(rv$sample_info)) {
-        si <- rv$sample_info
+      if (base::is.null(sample_groups) && !base::is.null(ds$sample_info) && base::is.data.frame(ds$sample_info)) {
+        si <- ds$sample_info
+        if ("sample_id" %in% names(si)) si$sample <- si$sample_id
         si_cols_lower <- base::tolower(base::colnames(si))
         g_idx <- base::which(si_cols_lower == "group")
         if (base::length(g_idx) > 0L) {
@@ -2349,7 +2331,7 @@ overview_server <- function(id, shared_state) {
     })
 
     # Invalidate stale plots without starting a calculation on load or input changes.
-    shiny::observeEvent(list(shared_state$dataset, input$cum_source, input$cum_mode), {
+    shiny::observeEvent(list(shared_state$dataset, input$cum_source, input$cum_mode, input$cum_scale), {
       rv$cum_curves <- NULL
       rv$cum_error <- NULL
     }, priority = 10)
@@ -2403,40 +2385,63 @@ overview_server <- function(id, shared_state) {
 
 # Restored matrices may lack reporter_example. Require the full sample design
 # and an exact study protein set before substituting the separate MS1 data.
-.pv_figure4d_source <- function(d) {
-  if (is.null(d)) return(FALSE)
-  if (.pv_example(d)) return(TRUE)
-  m <- d$expression_data
-  design <- .pv_pub_design()
-  if (!identical(ncol(m), nrow(design))) return(FALSE)
-  key <- function(x) {
-    x <- trimws(as.character(x))
-    stage <- sub("_[123]$", "", x)
-    paste0(.protvis_dep_paper_key(stage), substring(x, nchar(stage) + 1L))
-  }
-  matches <- function(x) {
-    length(x) == nrow(design) &&
-      (setequal(key(x), key(design$sample_id)) ||
-       setequal(sub("^X", "", x), design$channel))
-  }
-  info <- d$sample_info
-  if (!any(vapply(list(colnames(m), info$sample_id, info$maxquant_id, info$channel),
-                  matches, logical(1)))) return(FALSE)
-
-  # Maxquant_Export.xlsx at import, after correction and after reverse removal.
-  expected <- c("12300" = "00935aa3476c9bc231b2739906faa5f1",
-                "11051" = "0150e50497f8316b89a75d8d07ccf2ce",
-                "11050" = "36d8fd5457c02a157425736e643f453a")
-  checksum <- expected[as.character(nrow(m))]
-  if (is.na(checksum) || is.null(rownames(m))) return(NA)
+.pv_matrix_signature <- function(m) {
   path <- tempfile()
-  on.exit(unlink(path), add = TRUE)
-  ids <- sort(rownames(m), method = "radix")
-  writeBin(charToRaw(paste(ids, collapse = "\n")), path)
-  if (tools::md5sum(path) == checksum) TRUE else NA
+  on.exit(unlink(path))
+  m <- m[order(rownames(m), method = "radix"), , drop = FALSE]
+  # Include missing positions and quantitative values at spreadsheet precision.
+  writeBin(c(charToRaw(paste(rownames(m), collapse = "\n")),
+             writeBin(signif(as.double(m), 12L), raw(), endian = "little")), path)
+  unname(tools::md5sum(path))
 }
 
-# Figure 4D uses six raw MS1 channels, independently ranked before accumulation.
+# Signatures of the verified workbook at import and each existing processing step.
+.pv_study_signatures <- c(
+  raw = "78e5a9ee4213b1a801b5fbb5c2ab4048",
+  noise = "48a79dc80eaeddfd94a1c5d74ef017a9",
+  corrected = "ecc2af7e2ef12045e4422601a59fe5a4",
+  transformed = "17a9de04b10700677f70ca6b776b404b",
+  imputed = "af1cc26342b77122068a36d2adcff516",
+  normalized = "5911c434fe68fcc7934e79b05f37883c"
+)
+
+.pv_active_intensity <- function(d, declared = "auto") {
+  if (is.null(d$expression_data)) stop("Load an active expression matrix first.")
+  m <- as.matrix(d$expression_data)
+  method <- d$analysis_results$normalization$method %||% ""
+  if (method %in% c("median_shift_baseline", "maxquant_recommended", "maxquant_default", "zscore",
+                    "z_score", "standardize", "vsn") ||
+      (identical(dim(m), c(11050L, 30L)) && is.numeric(m) && !is.null(rownames(m)) &&
+       setequal(colnames(m), .pv_pub_design()$sample_id) &&
+       .pv_matrix_signature(m[, .pv_pub_design()$sample_id, drop = FALSE]) ==
+         .pv_study_signatures[["normalized"]]))
+    stop("Shifted or standardized values cannot represent abundance. Load intensities or use Automatic for Figure 4D.")
+  scale <- d$metadata$expression_scale %||% "unknown"
+  if (scale %in% c("", "unknown", "auto")) scale <- declared
+  if (!is.numeric(m) || !scale %in% c("linear", "log2"))
+    stop("Select a verified linear or log2 intensity scale for this matrix.")
+  if (scale == "log2") m <- 2^m
+  if (any(is.infinite(m)) || any(m < 0, na.rm = TRUE))
+    stop("Invalid intensity values. Check the matrix scale.")
+  m
+}
+
+.pv_figure4d_source <- function(d) {
+  if (is.null(d$expression_data)) return(FALSE)
+  m <- as.matrix(d$expression_data)
+  design <- .pv_pub_design()
+  if (ncol(m) != nrow(design)) return(FALSE)
+  labels <- colnames(m)
+  if (setequal(labels, design$sample_id)) {
+    idx <- match(design$sample_id, labels)
+  } else if (setequal(sub("^X", "", labels), design$channel)) {
+    idx <- match(design$channel, sub("^X", "", labels))
+  } else return(FALSE)
+  if (!is.numeric(m) || is.null(rownames(m)) || !nrow(m) %in% c(12300L,11051L,11050L))
+    return(NA)
+  if (.pv_matrix_signature(m[, idx, drop = FALSE]) %in% .pv_study_signatures) TRUE else NA
+}
+
 .pv_figure4d_curves <- function(path = ProtVisDatabase::protvis_database_path(
     "extdata", "studies", "B73_Y12", "Figure4D_precursor_intensity.csv",
     must_work = FALSE)) {

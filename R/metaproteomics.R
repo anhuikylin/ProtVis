@@ -219,7 +219,11 @@ utils::globalVariables(c(
       taxonomy <- latest$inputs$taxonomy
     }
     stored_function <- latest$inputs[["function"]]
-    if (!nrow(function_table) && is.data.frame(stored_function)) {
+    # An empty description column in the default schema is not an annotation.
+    fields <- setdiff(names(function_table), "ProteinID")
+    annotated <- any(vapply(function_table[fields], function(x)
+      any(!is.na(x) & nzchar(trimws(as.character(x)))), logical(1)))
+    if (!annotated && is.data.frame(stored_function)) {
       function_table <- stored_function
     }
     if (!nrow(peptide) && is.data.frame(latest$inputs$peptide)) {

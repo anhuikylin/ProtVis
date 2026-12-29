@@ -1481,35 +1481,51 @@ gsea_server <- function(id, shared_state = NULL) {
       )
     )
 
+    # Track only inputs to GSEA. Recording the GSEA run itself must not clear it.
+    dep_context <- shiny::reactive({
+      d <- shared_state$dataset
+      history <- Filter(function(event) {
+        isTRUE(grepl("^(differential_analysis|DEP)($|_)", event$stage))
+      }, d$process_info$history)
+      list(directory = shared_state$workdir, project = d$metadata$project_id,
+           created = d$metadata$created_at, dep_history = history,
+           samples = d$sample_info, matrix = d$expression_data,
+           dep = d$analysis_results$DEP, analysis = d$analysis_results$differential_analysis,
+           session = shared_state$dep_results)
+    })
+    last_context <- shiny::reactiveVal()
+    shiny::observeEvent(dep_context(), {
+      current <- dep_context()
+      if (!identical(current, last_context())) {
+        last_context(current)
+        gsea_res_val(NULL)
+        top_df_val(NULL)
+        previous_dep_val(list(results = list(), provenance = list(), source = NULL))
+        archived_val(NULL)
+        shiny::updateSelectInput(session, "curve_key", choices = character())
+        shiny::updateSelectInput(session, "focus_comparison", choices = character())
+      }
+    }, priority = 100)
+
     load_previous_dep_results <- function() {
-      results <- shared_state$dep_results %||% list()
       dataset <- shared_state$dataset
-      provenance <- list()
-      source <- NULL
-
-      if (length(results)) {
+      dep <- dataset$analysis_results$DEP
+      fits <- dataset$analysis_results$differential_analysis$fits
+      results <- dep$results %||% list()
+      provenance <- dep$provenance %||% list()
+      source <- "Current ProtVis_dataset"
+      if (length(fits) && (!length(results) || identical(shared_state$dep_results, fits))) {
+        results <- fits
+        provenance <- list()
+        source <- "Active differential analysis"
+      }
+      # Session and disk fallbacks are for standalone use only. An active project
+      # without DEP must never inherit another project's Step7 file.
+      if (is.null(dataset)) {
+        results <- shared_state$dep_results %||% list()
         source <- "Current session DEP results"
-        if (inherits(dataset, "ProtVis_dataset")) {
-          provenance <-
-            dataset$analysis_results$DEP$provenance %||% list()
-        }
       }
-
-      if (!length(results) &&
-          inherits(dataset, "ProtVis_dataset")) {
-        dep <- dataset$analysis_results$DEP %||% list()
-        results <- dep$results %||% list()
-        provenance <- dep$provenance %||% list()
-        if (length(results)) {
-          source <- "Current ProtVis_dataset"
-        }
-      }
-
-      if (!length(results) && inherits(dataset, "ProtVis_dataset")) {
-        results <- dataset$analysis_results$differential_analysis$fits %||% list()
-        if (length(results)) source <- "Active differential analysis"
-      }
-      if (!length(results)) {
+      if (!length(results) && is.null(dataset)) {
         workdir <- as.character(shared_state$workdir %||% "")
         step7 <- if (nzchar(workdir)) {
           file.path(
@@ -1578,10 +1594,8 @@ gsea_server <- function(id, shared_state = NULL) {
 
       previous_dep_val(bundle)
       comparisons <- names(bundle$results)
-      if (any(.protvis_gsea_stage(comparisons) %in% c("Shoot_VE-V2","Shoot_V4-V8")) &&
-          isTRUE(.pv_figure4d_source(shared_state$dataset))) {
-        shiny::updateRadioButtons(session, "archive_reproduction_source", selected = "figure_archive")
-      }
+      shiny::updateRadioButtons(session, "archive_reproduction_source",
+        selected = if (isTRUE(.pv_figure4d_source(shared_state$dataset))) "figure_archive" else "previous_dep")
       rootve <- .protvis_gsea_rootve_comparison(comparisons)
 
       shiny::updateSelectInput(
@@ -1615,7 +1629,7 @@ gsea_server <- function(id, shared_state = NULL) {
           shiny::div(
             class = "small mt-2",
             shiny::span(
-              if (exact_focus) {
+              if (exact_focus && is.null(shared_state$dataset) && !length(shared_state$dep_results)) {
                 "✓ Bundled Root_VE workflow data are available."
               } else {
                 "No previous DEP results loaded."
@@ -1786,7 +1800,10 @@ gsea_server <- function(id, shared_state = NULL) {
         input$dep_comparisons %||% comparisons,
         comparisons
       )
-      if (!length(selected)) selected <- comparisons
+      if (!length(selected) || !length(input$dep_comparisons)) {
+        shiny::updateSelectInput(session, "focus_comparison", choices = character())
+        return()
+      }
 
       current <- input$focus_comparison %||% ""
       rootve <- .protvis_gsea_rootve_comparison(selected)
@@ -1823,28 +1840,18 @@ gsea_server <- function(id, shared_state = NULL) {
           return()
         }
 
-        available <- names(dep_results)
         root_name <- "B73_Root_VE_vs_Y12_Root_VE"
-        if (identical(source_mode, "figure_archive") &&
-            !root_name %in% available) {
-          available <- c(root_name, available)
-        }
-
-        selected <- intersect(
-          input$dep_comparisons %||% character(),
-          available
-        )
-        if (!length(selected)) {
-          selected <- if (identical(
-            source_mode,
-            "figure_archive"
-          )) {
-            root_name
-          } else {
-            character()
-          }
+        standalone <- !length(dep_results) && is.null(shared_state$dataset) &&
+          !length(shared_state$dep_results) && identical(source_mode, "figure_archive")
+        selected <- if (standalone) root_name else
+          intersect(input$dep_comparisons %||% character(), names(dep_results))
+        if (!length(dep_results) && !standalone) {
+          archived_val(NULL)
+          shiny::showNotification("Load previous DEP results first.", type = "warning")
+          return()
         }
         if (!length(selected)) {
+          archived_val(NULL)
           shiny::showNotification(
             "Select at least one DEP comparison.",
             type = "error",
@@ -1874,6 +1881,12 @@ gsea_server <- function(id, shared_state = NULL) {
         built_in <- shiny::req(catalog())
         dataset <- shared_state$dataset
         dep <- dataset$analysis_results$differential_analysis
+        if (identical(source_mode, "figure_archive") && !standalone &&
+            !isTRUE(.pv_figure4d_source(dataset))) {
+          archived_val(NULL)
+          shiny::showNotification("Study matrix not verified. Select Recalculate from loaded DEP.", type = "warning")
+          return()
+        }
         shoots <- selected[.protvis_gsea_stage(selected) %in% c("Shoot_VE-V2","Shoot_V4-V8")]
         study_input <- NULL
         if (identical(source_mode,"figure_archive") && length(shoots) &&

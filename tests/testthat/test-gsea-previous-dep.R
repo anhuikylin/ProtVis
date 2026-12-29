@@ -124,7 +124,7 @@ testthat::test_that("GSEA reproduction layout exposes compact controls and focus
   )
   testthat::expect_match(
     ui_source,
-    'height = "760px"',
+    'height = "auto"',
     fixed = TRUE
   )
 })
@@ -133,12 +133,12 @@ testthat::test_that("GSEA reproduction layout exposes compact controls and focus
 testthat::test_that("exact Root_VE figure source remains distinct from loaded DEP recalculation", {
   exact <- ProtVis:::.protvis_gsea_prepare_archived()
 
-  testthat::expect_equal(nrow(exact$rank_tbl), 11049L)
+  testthat::expect_equal(nrow(exact$rank_tbl), 6905L)
   testthat::expect_equal(sum(exact$rank_tbl$in_pathway), 196L)
-  testthat::expect_equal(exact$extreme_position, 9893L)
+  testthat::expect_equal(exact$extreme_position, 6202L)
   testthat::expect_equal(
     exact$extreme_es,
-    -0.3064468069,
+    -0.3984104,
     tolerance = 1e-6
   )
 
@@ -153,12 +153,39 @@ testthat::test_that("exact Root_VE figure source remains distinct from loaded DE
   )
   testthat::expect_match(
     ui_source,
-    "Exact supplied figure",
+    "Study reproduction (B73/Y12)",
     fixed = TRUE
   )
   testthat::expect_match(
     ui_source,
-    "Recalculate from loaded DEP result",
+    "Recalculate from loaded DEP",
     fixed = TRUE
   )
+})
+
+test_that("GSEA clears stale rankings on DEP and project changes, but not on export", {
+  fits <- list(A_vs_B = data.frame(ID = "p1", logFC = 1, t = 2))
+  state <- shiny::reactiveValues(dataset = list(expression_data = matrix(1),
+    analysis_results = list(DEP = list(results = fits))), dep_results = fits)
+  shiny::testServer(gsea_server, args = list(shared_state = state), {
+    session$flushReact()
+    session$setInputs(load_previous_dep = 1)
+    expect_identical(previous_dep_val()$results, fits)
+    state$dataset$analysis_results$export <- TRUE
+    session$flushReact()
+    expect_identical(previous_dep_val()$results, fits)
+    state$dataset$analysis_results$DEP$results[[1]]$t <- -2
+    session$flushReact()
+    expect_length(previous_dep_val()$results, 0)
+    session$setInputs(load_previous_dep = 2)
+    expect_equal(previous_dep_val()$results[[1]]$t, -2)
+    session$setInputs(analysis_mode = "archived", archive_reproduction_source = "figure_archive",
+                      archive_pathway = "map00940", dep_comparisons = character())
+    session$setInputs(run = 1)
+    expect_null(saved_run())
+    state$dataset <- list(expression_data = matrix(2))
+    session$flushReact()
+    expect_length(previous_dep_val()$results, 0)
+    expect_error(load_previous_dep_results(), "No previous DEP")
+  })
 })

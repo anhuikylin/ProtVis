@@ -205,12 +205,7 @@
                   shiny::div(
                     style = "display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;",
                     shiny::span("STRING interaction network"),
-                    shiny::downloadButton(
-                      ns("download_interaction_plot_pdf"),
-                      "DOWNLOAD PDF",
-                      icon = bsicons::bs_icon("file-earmark-pdf"),
-                      class = "btn-sm btn-outline-primary"
-                    )
+                    .protvis_pw_plot_download_controls(ns, "interaction_plot")
                   )
                 ),
                 shiny::plotOutput(ns("interaction_plot"), height = "430px")

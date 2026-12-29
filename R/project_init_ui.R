@@ -596,7 +596,7 @@ project_init_server <- function(id, shared_state) {
           shared_state$dep_results <- list()
           shared_state$dataset_history <- list()
           .protvis_ui_sync_state(d,shared_state)
-          show_example(file_name, "MaxQuant", "Continue in Pre-processing → Within-group Processing.")
+          show_example(file_name, "MaxQuant", "Continue in Pre-processing → Noise correction.")
           return(invisible(NULL))
         }
         if (identical(source_name, "MaxQuant")) {

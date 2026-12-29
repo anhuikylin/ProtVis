@@ -19,7 +19,7 @@ utils::globalVariables(c("ID", "sample_id", "value", "value_fix", "sample_group"
 
 correct_values <- function(raw_mat) {
   if (base::is.null(raw_mat) || !base::is.data.frame(raw_mat)) {
-    stop("Within-group Processing requires a data frame with an ID column and sample columns.",
+    stop("Noise correction requires a data frame with an ID column and sample columns.",
          call. = FALSE)
   }
   if (!"ID" %in% base::names(raw_mat)) {
@@ -245,7 +245,7 @@ correct_noise_ui <- function(id) {
           )
         ),
         bslib::accordion_panel(
-          title = "Step2 Within-group Processing",
+          title = "Step2 Noise correction",
           icon = bsicons::bs_icon("tools"),
           shiny::selectInput(
             ns("noise_method"), "Processing method",
@@ -279,7 +279,7 @@ correct_noise_ui <- function(id) {
             display_pct = TRUE,
             striped = TRUE,
             status = "warning",
-            title = "Within-group Processing progress"
+            title = "Noise correction progress"
           )
         )
       ),
@@ -319,7 +319,7 @@ correct_noise_ui <- function(id) {
             DT::DTOutput(ns("tbl_rename_columns"))
           ),
           bslib::nav_panel(
-            "Within-group Processing",
+            "Noise correction",
             DT::DTOutput(ns("tbl_correct_noise"))
           ),
           bslib::nav_panel(
@@ -413,7 +413,7 @@ correct_noise_server <- function(id, shared_state) {
     shiny::observeEvent(input$load_data, {
       if (!.protvis_begin_run(shared_state, "correct_noise_load", session,
                               "load_data")) {
-        shiny::showNotification("Within-group Processing data loading is already running; duplicate click ignored.",
+        shiny::showNotification("Noise correction data loading is already running; duplicate click ignored.",
                                 type = "warning")
         return(invisible(NULL))
       }
@@ -470,7 +470,7 @@ correct_noise_server <- function(id, shared_state) {
           stage_label <- if (grepl("sage_database_search", basename(rda_path),
                                     fixed = TRUE)) "Sage search results" else "ProtVis data"
           shiny::showNotification(
-            paste0("✅ ", stage_label, " loaded successfully for Within-group Processing."),
+            paste0("✅ ", stage_label, " loaded successfully for Noise correction."),
             type = "message"
           )
         } else {
@@ -485,7 +485,7 @@ correct_noise_server <- function(id, shared_state) {
         shiny::showNotification(
           paste(
             "No completed input stage was found.",
-            "Run Sage Search or the previous preprocessing step before loading Within-group Processing."
+            "Run Sage Search or the previous preprocessing step before loading Noise correction."
           ),
           type = "error"
         )
@@ -608,7 +608,7 @@ correct_noise_server <- function(id, shared_state) {
     shiny::observeEvent(input$correct_noise, {
       if (!.protvis_begin_run(shared_state, "correct_noise", session,
                               "correct_noise")) {
-        shiny::showNotification("Within-group Processing is already running; duplicate click ignored.",
+        shiny::showNotification("Noise correction is already running; duplicate click ignored.",
                                 type = "warning")
         return(invisible(NULL))
       }
@@ -619,7 +619,7 @@ correct_noise_server <- function(id, shared_state) {
       tryCatch({
           if (!isTRUE(rv$load_success)) {
             shiny::showNotification(
-              "Load data successfully before running Within-group Processing.",
+              "Load data successfully before running Noise correction.",
               type = "warning"
             )
             return(invisible(NULL))
@@ -630,7 +630,7 @@ correct_noise_server <- function(id, shared_state) {
             stop(
               paste(
                 "The current ProtVis_dataset has no expression matrix.",
-                "For Raw/Sage staging data, complete Sage Search before Within-group Processing."
+                "For Raw/Sage staging data, complete Sage Search before Noise correction."
               ),
               call. = FALSE
             )
@@ -713,17 +713,17 @@ correct_noise_server <- function(id, shared_state) {
           # make a successful correction look like an empty result.
           tryCatch(
             bslib::nav_select(
-              id = "Expression_Matrix", selected = "Within-group Processing",
+              id = "Expression_Matrix", selected = "Noise correction",
               session = session
             ),
             error = function(e) invisible(NULL)
           )
-          shiny::showNotification("✅ Within-group Processing completed.", type = "message")
+          shiny::showNotification("✅ Noise correction completed.", type = "message")
         }, error = function(e) {
           shared_state$correct_noise_result <- NULL
           shinyWidgets::updateProgressBar(session, id = "noise_progress", value = 0)
           shiny::showNotification(
-            paste0("Within-group Processing failed: ", conditionMessage(e)),
+            paste0("Noise correction failed: ", conditionMessage(e)),
             type = "error"
           )
         })
@@ -750,7 +750,7 @@ correct_noise_server <- function(id, shared_state) {
     })
     output$noise_report_details <- shiny::renderUI({
       report <- current_noise_report()
-      if (is.null(report)) return(shiny::tags$p("Run Within-group Processing to generate a before/after report."))
+      if (is.null(report)) return(shiny::tags$p("Run Noise correction to generate a before/after report."))
       method <- if (identical(report$parameters$method, "replicate_filter")) {
         if (isTRUE(report$parameters$impute_mean)) "Replicate filtering + group mean imputation" else "Replicate filtering only"
       } else "Existing replicate correction"
@@ -779,7 +779,7 @@ correct_noise_server <- function(id, shared_state) {
       if (!isTRUE(rv$noise_requested) || is.null(result) ||
           !is.data.frame(result)) {
         result <- data.frame(
-          Message = "Run Within-group Processing to display the corrected matrix.",
+          Message = "Run Noise correction to display the corrected matrix.",
           stringsAsFactors = FALSE
         )
       }

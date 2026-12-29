@@ -1,0 +1,40 @@
+name: ProtVis regression
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          dependencies: '"hard"'
+          extra-packages: |
+            any::testthat
+            bioc::fgsea
+            bioc::clusterProfiler
+      - name: Install ProtVis
+        run: R CMD INSTALL .
+      - name: Test all modules
+        run: Rscript --vanilla -e 'testthat::test_dir("tests/testthat", package = "ProtVis", load_package = "installed", reporter = "summary", stop_on_failure = TRUE)'
+      - name: Run bundled publication workflow
+        if: success() || failure()
+        run: Rscript --vanilla dev/publication/e2e.R
+      - name: Check active project pipeline
+        if: success() || failure()
+        run: Rscript --vanilla dev/publication/pipeline_check.R

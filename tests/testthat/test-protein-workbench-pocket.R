@@ -57,7 +57,7 @@ test_that("Protein Workbench exposes binding pocket prediction controls", {
     "pocket_selected",
     "download_pocket_table",
     "download_pocket_pdb",
-    "download_fpocket_results",
+    "download_pocket_results",
     "pocket_view"
   )) {
     expect_match(html, id, fixed = TRUE)
@@ -119,7 +119,7 @@ test_that("Protein Workbench fpocket backend supports Docker fallback", {
 
   expect_match(source, ".protvis_pw_docker_executable", fixed = TRUE)
   expect_match(source, "official fpocket/fpocket image", fixed = TRUE)
-  expect_match(source, '"fpocket/fpocket"', fixed = TRUE)
+  expect_match(source, '"fpocket/fpocket:latest"', fixed = TRUE)
   expect_match(source, '"run", "--rm"', fixed = TRUE)
   expect_match(source, "Docker Desktop is the recommended fallback on Windows.", fixed = TRUE)
   expect_match(source, "fpocket_backend = rv_pocket$result$backend", fixed = TRUE)

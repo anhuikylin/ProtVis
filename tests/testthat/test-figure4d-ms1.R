@@ -41,3 +41,21 @@ test_that("Automatic recognizes restored B73/Y12 matrices without the import fla
   colnames(other$expression_data) <- paste0("sample", 1:30)
   expect_false(.pv_figure4d_source(other))
 })
+
+test_that("matching IDs, labels and a stale example flag cannot substitute study values", {
+  d <- .pv_reporters()
+  expect_true(.pv_figure4d_source(d))
+  d$expression_data[1, 1] <- 999999
+  expect_true(is.na(.pv_figure4d_source(d)))
+})
+
+test_that("active intensity uses the requested matrix and a verified scale", {
+  x <- matrix(c(1, 2, 3, 4), 2)
+  d <- list(expression_data = x, analysis_results = list(noise_correction = list(corrected = x * 7)))
+  expect_error(.pv_active_intensity(d), "scale")
+  expect_equal(.pv_active_intensity(d, "linear"), x)
+  d$metadata$expression_scale <- "log2"
+  expect_equal(.pv_active_intensity(d), 2^x)
+  d$analysis_results$normalization <- list(method = "median_shift_baseline")
+  expect_error(.pv_active_intensity(d), "Shifted")
+})
