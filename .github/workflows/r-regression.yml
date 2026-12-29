@@ -25,10 +25,12 @@ jobs:
           # solver cannot resolve it. Install hard dependencies and the optional
           # analysis engines exercised by the test suite explicitly.
           dependencies: '"hard"'
+          # Use an exact CRAN version; any::BH does not constrain the version.
           # BiocParallel's Boost 1.87 compatibility patch fails against BH 1.93.
-          extra-packages: any::BH@1.87.0-1, any::testthat, any::pkgload, any::fgsea, any::clusterProfiler, any::enrichplot, any::ggpubr, any::pathview, any::golem, any::QFeatures, github::junjunlab/GseaVis
+          extra-packages: cran::BH@1.87.0-1, any::testthat, any::pkgload, any::fgsea, any::clusterProfiler, any::enrichplot, any::ggpubr, any::pathview, any::golem, any::QFeatures, github::junjunlab/GseaVis
           needs: check
       - name: Run full testthat suite
         shell: Rscript {0}
         run: |
+          stopifnot(packageVersion("BH") == "1.87.0-1")
           testthat::test_local(".", reporter = "summary", stop_on_failure = TRUE)
