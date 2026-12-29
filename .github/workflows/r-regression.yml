@@ -19,7 +19,11 @@ jobs:
           use-public-rspm: true
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::testthat, any::pkgload
+          # ShinyWGCNA is an optional, non-CRAN module; the default all-Suggests
+          # solver cannot resolve it. Install hard dependencies and the optional
+          # analysis engines exercised by the test suite explicitly.
+          dependencies: '"hard"'
+          extra-packages: any::testthat, any::pkgload, any::fgsea, any::clusterProfiler, any::enrichplot, any::ggpubr, any::pathview, any::golem, any::QFeatures, github::junjunlab/GseaVis
           needs: check
       - name: Run full testthat suite
         shell: Rscript {0}
