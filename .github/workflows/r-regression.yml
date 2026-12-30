@@ -29,6 +29,8 @@ jobs:
           extra-packages: any::testthat, any::pkgload, any::fgsea, any::clusterProfiler, any::enrichplot, any::ggpubr, any::pathview, any::golem, any::QFeatures, github::junjunlab/GseaVis
           needs: check
       - name: Install ProtVis
+        # PowerShell aliases R to Invoke-History on Windows.
+        shell: cmd
         run: R CMD INSTALL .
       - name: Run full testthat suite
         shell: Rscript {0}
