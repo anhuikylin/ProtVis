@@ -62,4 +62,7 @@ test_that("active abundance uses the active matrix and never guesses its scale",
   expect_equal(as.numeric(.pv_cum_active_matrix(d,"log2")), as.numeric(2^m))
   d$metadata$expression_scale <- "standardized"
   expect_error(.pv_cum_active_matrix(d,"linear"), "standardized")
+  d$metadata$expression_scale <- "log2"
+  d$analysis_results$normalization <- list(method = "median_shift_baseline")
+  expect_error(.pv_cum_active_matrix(d), "normalized")
 })

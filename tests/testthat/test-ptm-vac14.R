@@ -116,9 +116,9 @@ test_that("only matched theoretical cells use spectrum ion colors", {
     b_color = "red", y_color = "blue", neutral_color = "green"
   )
 
-  expect_identical(labels[3, "B Ions"], "b3")
-  expect_identical(labels[3, "Y Ions"], "y9")
-  expect_identical(labels[7, "B-H2O"], "b7-H2O")
+  expect_identical(unname(labels[3, "B Ions"]), "b3")
+  expect_identical(unname(labels[3, "Y Ions"]), "y9")
+  expect_identical(unname(labels[7, "B-H2O"]), "b7-H2O")
   expect_identical(displayed$label, c("b3", "b7-H2O"))
   expect_identical(colors, c("red", "green"))
 })

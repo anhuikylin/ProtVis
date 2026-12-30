@@ -177,7 +177,7 @@ protvis_cumulative_abundance <- function(matrix, info, fields = "group",
           vals <- a$result_table
           names(vals)[1] <- "ID"
           d <- .protvis_update_expression(d,vals)
-        } else shiny::validate(shiny::need(FALSE,"Run within-group processing first."))
+        } else shiny::validate(shiny::need(FALSE,"Run Noise correction first."))
         d
       } else shiny::req(state$dataset)
     })

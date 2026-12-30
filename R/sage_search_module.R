@@ -197,6 +197,14 @@
   if (length(mzml_paths)) {
     mzml_paths <- normalizePath(mzml_paths, winslash = "/", mustWork = TRUE)
     sample_names <- basename(mzml_paths)
+    if (all(c("mzml_file", "sample_id") %in% names(sample_info))) {
+      files <- tolower(basename(as.character(sample_info$mzml_file)))
+      idx <- match(tolower(sample_names), files)
+      if (anyNA(idx) || anyDuplicated(files)) {
+        stop("Provide an unambiguous mzml_file-to-sample_id mapping.", call. = FALSE)
+      }
+      sample_names <- as.character(sample_info$sample_id[idx])
+    }
   } else {
     sample_col <- names(sample_info)[tolower(names(sample_info)) == "sample_id"][1L]
     if (is.na(sample_col) || !nzchar(sample_col)) sample_col <- names(sample_info)[[1L]]
@@ -322,7 +330,7 @@
 protvis_sage_build_config <- function(fasta, mzml_paths, output_directory,
                                        parameters = list()) {
   defaults <- .protvis_sage_default_parameters()
-  parameters <- utils::modifyList(defaults, parameters %||% list())
+  parameters <- utils::modifyList(defaults, if (is.null(parameters)) list() else parameters)
   cutoff <- as.numeric(parameters$fdr)
   if (length(cutoff) != 1L || !is.finite(cutoff) || cutoff <= 0 || cutoff > 1) {
     stop("Sage FDR must be greater than 0 and at most 1.", call. = FALSE)
@@ -334,7 +342,7 @@ protvis_sage_build_config <- function(fasta, mzml_paths, output_directory,
          call. = FALSE)
   }
   mzml_paths <- vapply(as.character(mzml_paths), .protvis_sage_path,
-                       character(1), label = "mzML", must_work = TRUE)
+                       character(1), label = "mzML", must_work = TRUE, USE.NAMES = FALSE)
   output_directory <- .protvis_sage_path(output_directory,
                                          "Sage output directory",
                                          must_work = FALSE)
@@ -393,7 +401,7 @@ run_sage_search <- function(fasta, mzml_paths, output_directory,
   if (!length(mzml_paths)) stop("At least one mzML file is required.", call. = FALSE)
   fasta <- .protvis_sage_path(fasta, "FASTA", must_work = TRUE)
   mzml_paths <- vapply(as.character(mzml_paths), .protvis_sage_path,
-                       character(1), label = "mzML", must_work = TRUE)
+                       character(1), label = "mzML", must_work = TRUE, USE.NAMES = FALSE)
   output_directory <- .protvis_sage_path(output_directory,
                                          "Sage output directory",
                                          must_work = FALSE)

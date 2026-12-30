@@ -159,7 +159,7 @@
   if (!length(candidates)) {
     candidates <- lines[vapply(lines, function(line) {
       any(vapply(location_aliases, function(alias) {
-        grepl(alias, line, ignore.case = TRUE, fixed = TRUE)
+        grepl(alias, line, fixed = TRUE)
       }, logical(1)))
     }, logical(1))]
   }
@@ -177,7 +177,7 @@
   hits <- names(.plant_mploc_location_aliases)[
     vapply(names(.plant_mploc_location_aliases), function(location) {
       any(vapply(.plant_mploc_location_aliases[[location]], function(alias) {
-        any(grepl(alias, candidates, ignore.case = TRUE, fixed = TRUE))
+        any(grepl(alias, candidates, fixed = TRUE))
       }, logical(1)))
     }, logical(1))
   ]

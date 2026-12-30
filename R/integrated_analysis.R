@@ -85,7 +85,7 @@
     return(d)
   }
   if (stage=="transformation" && example) {
-    if (is.null(r$noise_correction$corrected)) stop("Run within-group processing before transformation.")
+    if (is.null(r$noise_correction$corrected)) stop("Run Noise correction before transformation.")
     d <- .protvis_transformation(d,p)
     d$metadata$expression_scale <- "log2"
     d$analysis_results[[stage]] <- list(observed=as.matrix(d$expression_data))
@@ -103,7 +103,12 @@
     return(.protvis_replace_expression(d, .pv_reporter_normalize(m, r)))
   }
   if (stage=="dimensionality_reduction") {
-    if (!is.null(rownames(m)) && any(startsWith(rownames(m), "REV__"))) { keep <- !startsWith(rownames(m), "REV__"); m <- m[keep, , drop = FALSE]; d$expression_data <- d$expression_data[keep, , drop = FALSE] }
+    if (!is.null(rownames(m)) && any(startsWith(rownames(m), "REV__"))) {
+      keep <- !startsWith(rownames(m), "REV__")
+      m <- m[keep, , drop = FALSE]
+      d$expression_data <- d$expression_data[keep, , drop = FALSE]
+      d$variable_info <- d$variable_info[keep, , drop = FALSE]
+    }
     d <- .protvis_dimensionality_reduction(d,p)
     z <- d$analysis_results[[stage]]
     if (!is.null(p$split) && nzchar(p$split)) {

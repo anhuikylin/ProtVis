@@ -81,7 +81,7 @@ test_that("Plant-mPLoc is wired into the application", {
   ui <- paste(readLines(testthat::test_path("..", "..", "R", "app_ui.R")), collapse = "\n")
   server <- paste(readLines(testthat::test_path("..", "..", "R", "app_server.R")), collapse = "\n")
   expect_match(ui, 'subcellular_localization_ui\\("subcellular_localization"\\)')
-  expect_match(server, 'subcellular_localization_server\\("subcellular_localization"\\)')
+  expect_match(server, 'subcellular_localization_server("subcellular_localization", shared_state = shared_state)', fixed = TRUE)
   module <- paste(readLines(testthat::test_path("..", "..", "R", "plant_mploc.R")), collapse = "\n")
   expect_match(module, 'ns\\("load_demo"\\)')
   expect_match(module, "updateTextAreaInput")

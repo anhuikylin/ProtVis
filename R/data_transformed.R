@@ -258,7 +258,7 @@ data_transformed_server <- function(id, shared_state) {
       }
       if (!length(shared_state$workdir) || !nzchar(shared_state$workdir)) {
         rv$load_success <- FALSE
-        shiny::showNotification("No active dataset. Complete Within-group Processing first.", type = "warning")
+        shiny::showNotification("No active dataset. Complete Noise correction first.", type = "warning")
         return(invisible(NULL))
       }
 

@@ -12,6 +12,8 @@ test_that("installed package has a complete lazy-load database", {
 test_that("installation metadata requires staged installation", {
   description_path <- system.file("DESCRIPTION", package = "ProtVis")
   description <- read.dcf(description_path)
-  expect_identical(unname(description[1L, "LazyData"]), "false")
+  # R CMD build drops LazyData when the package has no data directory.
+  if ("LazyData" %in% colnames(description))
+    expect_identical(tolower(unname(description[1L, "LazyData"])), "false")
   expect_identical(unname(description[1L, "StagedInstall"]), "true")
 })

@@ -599,8 +599,8 @@ methods::setMethod(
       variable_id = protein_ids,
       protein_id = protein_ids,
       accession = protein_ids,
-      gene = NA_character_,
-      description = NA_character_,
+      gene = rep(NA_character_, length(protein_ids)),
+      description = rep(NA_character_, length(protein_ids)),
       stringsAsFactors = FALSE,
       check.names = FALSE
     ))
@@ -1279,9 +1279,9 @@ validate_protvis_dataset <- function(object, strict = TRUE) {
          paste(missing, collapse = ", "), call. = FALSE)
   }
   expression_data <- object$expression_data
-  sage_staging <- object$metadata$workflow_stage %in% c(
+  sage_staging <- isTRUE(object$metadata$workflow_stage %in% c(
     "Sage_staging", "Search_staging", "FragPipe_staging"
-  )
+  ))
   if (!is.data.frame(expression_data) ||
       (!sage_staging && (nrow(expression_data) < 1L ||
                          ncol(expression_data) < 1L))) {

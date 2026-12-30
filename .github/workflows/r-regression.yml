@@ -28,9 +28,17 @@ jobs:
           dependencies: '"hard"'
           extra-packages: any::testthat, any::pkgload, any::fgsea, any::clusterProfiler, any::enrichplot, any::ggpubr, any::pathview, any::golem, any::QFeatures, github::junjunlab/GseaVis
           needs: check
+      - name: Install ProtVis
+        run: R CMD INSTALL .
       - name: Run full testthat suite
         shell: Rscript {0}
         run: |
           stopifnot(requireNamespace("BiocParallel", quietly = TRUE))
           options(testthat.summary.max_reports = Inf)
-          testthat::test_local(".", reporter = "summary", stop_on_failure = TRUE)
+          testthat::test_dir("tests/testthat", package = "ProtVis", load_package = "installed", reporter = "summary", stop_on_failure = TRUE)
+      - name: Run bundled publication workflow
+        if: success() || failure()
+        run: Rscript --vanilla dev/publication/e2e.R
+      - name: Check active project pipeline
+        if: success() || failure()
+        run: Rscript --vanilla dev/publication/pipeline_check.R

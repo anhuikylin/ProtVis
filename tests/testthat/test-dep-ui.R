@@ -34,3 +34,18 @@ test_that("volcano excludes invalid p values without altering genuine zero or ti
   expect_identical(p$.plot_p[[3]], 1e-320)
   expect_identical(d$P.Value[[1]], 0)
 })
+test_that("single-protein heatmap renders and downloads through the same module", {
+  state <- shiny::reactiveValues()
+  shiny::testServer(DEP_analysis_server, args = list(shared_state = state), {
+    session$flushReact()
+    rv$compare_data <- data.frame(Group1 = "A", Group2 = "B")
+    rv$sample_info <- data.frame(sample_id = c("s1", "s2"), group = c("A", "B"))
+    rv$dep_analysis_matrix <- matrix(c(1, 2), 1, dimnames = list("P", c("s1", "s2")))
+    rv$dep_results <- list(A_vs_B = data.frame(ID = "P", logFC = 2, P.Value = .01,
+      adj.P.Val = .02, regulation = "Upregulated"))
+    rv$dep_has_run <- rv$dep_ready <- TRUE
+    session$flushReact()
+    expect_true(nzchar(output$heatmap_1$src))
+    expect_identical(readChar(output$download_heatmap_1, 4), "%PDF")
+  })
+})

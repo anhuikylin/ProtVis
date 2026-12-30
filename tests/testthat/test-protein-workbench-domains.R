@@ -16,8 +16,9 @@ test_that("Protein Workbench domain tracks use labels and adaptive height", {
   expect_equal(plot_data$label[[1]], "ATPase catalytic domain")
   expect_true(all(nchar(plot_data$label_display) <= 52L))
   expect_equal(length(unique(plot_data$track)), 3)
+  expect_equal(ProtVis:::.protvis_pw_domain_plot_height(nrow(plot_data)), 320L)
   expect_gt(
-    ProtVis:::.protvis_pw_domain_plot_height(nrow(plot_data)),
+    ProtVis:::.protvis_pw_domain_plot_height(10L),
     ProtVis:::.protvis_pw_domain_plot_height(0L)
   )
   expect_equal(ProtVis:::.protvis_pw_domain_plot_height(100L), 1600L)

@@ -1452,9 +1452,10 @@ gsea_ui <- function(id) {
 .protvis_gsea_dep_context <- function(state) {
   d <- state$dataset
   history <- d$process_info$history %||% list()
-  history <- Filter(function(x) any(grepl("differential|^DEP$", x$stage %||% "",
+  history <- Filter(function(x) any(grepl("differential|^DEP($|_)", x$stage %||% "",
                                         ignore.case = TRUE)), history)
   list(workdir = state$workdir, project = d$metadata$project_key,
+       project_id = d$metadata$project_id, created = d$metadata$created_at,
        matrix = d$expression_data, samples = d$sample_info,
        active_run = d$metadata$workflow$active_matrix_run_id,
        dep = d$analysis_results$DEP, differential = d$analysis_results$differential_analysis,
@@ -1464,8 +1465,6 @@ gsea_ui <- function(id) {
 .protvis_gsea_selected <- function(input, available) {
   intersect(input %||% character(), available)
 }
-
-#' GSEA module server
 
 #' GSEA module server
 #' @import shiny
@@ -1501,50 +1500,29 @@ gsea_server <- function(id, shared_state = NULL) {
 
     load_previous_dep_results <- function() {
       dataset <- shared_state$dataset
-      # A session-level list can outlive a project switch. Prefer results
-      # attached to the current object, not the unowned shared list.
-      results <- list()
-      provenance <- list()
-      source <- NULL
-
-      if (!length(results) &&
-          inherits(dataset, "ProtVis_dataset")) {
-        dep <- dataset$analysis_results$DEP %||% list()
-        results <- dep$results %||% list()
-        provenance <- dep$provenance %||% list()
-        if (length(results)) {
-          source <- "Current ProtVis_dataset"
-        }
+      dep <- dataset$analysis_results$DEP
+      fits <- dataset$analysis_results$differential_analysis$fits
+      results <- dep$results %||% list()
+      provenance <- dep$provenance %||% list()
+      source <- "Current ProtVis_dataset"
+      if (length(fits) && (!length(results) || identical(shared_state$dep_results, fits))) {
+        results <- fits
+        provenance <- list()
+        source <- "Active differential analysis"
       }
 
-      if (!length(results) && inherits(dataset, "ProtVis_dataset")) {
-        results <- dataset$analysis_results$differential_analysis$fits %||% list()
-        if (length(results)) source <- "Active differential analysis"
-      }
-      if (!length(results)) {
+      # Session and Step7 results can outlive a project or an invalidated fit.
+      if (is.null(dataset)) {
+        results <- shared_state$dep_results %||% list()
+        source <- "Current session DEP results"
         workdir <- as.character(shared_state$workdir %||% "")
-        step7 <- if (nzchar(workdir)) {
-          file.path(
-            workdir,
-            "Step7_differential_analysis.rda"
-          )
-        } else {
-          ""
-        }
-        if (nzchar(step7) && file.exists(step7)) {
+        step7 <- file.path(workdir, "Step7_differential_analysis.rda")
+        if (!length(results) && nzchar(workdir) && file.exists(step7)) {
           dataset7 <- .protvis_load_stage_dataset(step7)
-          same_project <- is.null(dataset) ||
-            (!is.null(dataset7) && identical(dataset7$expression_data, dataset$expression_data) &&
-             identical(dataset7$sample_info, dataset$sample_info) &&
-             identical(dataset7$metadata$project_key, dataset$metadata$project_key))
-          if (!is.null(dataset7) && same_project) {
-            dep <- dataset7$analysis_results$DEP %||% list()
-            results <- dep$results %||% list()
-            provenance <- dep$provenance %||% list()
-            if (length(results)) {
-              source <- "Step7_differential_analysis.rda"
-            }
-          }
+          dep <- dataset7$analysis_results$DEP
+          results <- dep$results %||% list()
+          provenance <- dep$provenance %||% list()
+          source <- "Step7_differential_analysis.rda"
         }
       }
 

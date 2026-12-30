@@ -28,7 +28,7 @@ test_that("proteiNorm core methods preserve dimensions", {
 test_that("proteiNorm VSN accepts raw and reversible log2 input", {
   skip_if_not_installed("vsn")
   set.seed(102)
-  raw <- matrix(rexp(180, rate = 0.02) + 20, nrow = 30)
+  raw <- matrix(rexp(360, rate = 0.02) + 20, nrow = 60)
   rownames(raw) <- paste0("P", seq_len(nrow(raw)))
   colnames(raw) <- paste0("S", seq_len(ncol(raw)))
 
